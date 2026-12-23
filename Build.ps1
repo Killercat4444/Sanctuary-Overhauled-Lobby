@@ -13,9 +13,10 @@ $sourceFiles=@(Get-ChildItem -LiteralPath (Join-Path $root 'src') -Filter *.cs |
 $framework=Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319'
 $paths=@(
  (Join-Path $framework 'mscorlib.dll'),(Join-Path $framework 'System.dll'),(Join-Path $framework 'System.Core.dll'),(Join-Path $framework 'System.Xml.dll'),
+ (Join-Path $GameRoot 'BepInEx\plugins\Sanctuary.ModApi.dll'),
  (Join-Path $GameRoot 'BepInEx\core\BepInEx.dll'),(Join-Path $GameRoot 'BepInEx\core\0Harmony.dll'),(Join-Path $GameRoot 'BepInEx\core\Mono.Cecil.dll'),
  (Join-Path $GameRoot 'Sanctuary_Data\Managed\netstandard.dll'),(Join-Path $GameRoot 'Sanctuary_Data\Managed\Trebuchet.dll'),
- (Join-Path $GameRoot 'Sanctuary_Data\Managed\UnityEngine.dll'),(Join-Path $GameRoot 'Sanctuary_Data\Managed\UnityEngine.CoreModule.dll'),
+ (Join-Path $GameRoot 'Sanctuary_Data\Managed\UnityEngine.dll'),(Join-Path $GameRoot 'Sanctuary_Data\Managed\UnityEngine.AssetBundleModule.dll'),(Join-Path $GameRoot 'Sanctuary_Data\Managed\UnityEngine.CoreModule.dll'),
  (Join-Path $GameRoot 'Sanctuary_Data\Managed\UnityEngine.IMGUIModule.dll'),(Join-Path $GameRoot 'Sanctuary_Data\Managed\UnityEngine.TextRenderingModule.dll'),
  (Join-Path $GameRoot 'Sanctuary_Data\Managed\UnityEngine.UI.dll'),(Join-Path $GameRoot 'Sanctuary_Data\Managed\UnityEngine.UIModule.dll'),
  (Join-Path $GameRoot 'Sanctuary_Data\Managed\UnityEngine.ImageConversionModule.dll'),
@@ -35,5 +36,13 @@ $emit.Diagnostics|Where-Object{$_.Severity -eq 'Error'}|ForEach-Object{Write-Err
 if(-not $emit.Success){throw 'Compile failed.'}
 Copy-Item -LiteralPath $pending -Destination $dll -Force
 $payload=Join-Path $root 'package\SanctuaryOverhauledLobby';Copy-Item -LiteralPath $dll -Destination (Join-Path $payload 'SanctuaryOverhauledLobby.dll') -Force
-[ordered]@{builtUtc=(Get-Date).ToUniversalTime().ToString('o');version='1.2.0';dll=$dll;sha256=(Get-FileHash -LiteralPath $dll -Algorithm SHA256).Hash.ToLowerInvariant();sourceFiles=@($sourceFiles|ForEach-Object{[ordered]@{name=$_.Name;sha256=(Get-FileHash -LiteralPath $_.FullName).Hash.ToLowerInvariant()}})}|ConvertTo-Json -Depth 4|Set-Content -LiteralPath (Join-Path $build 'build-receipt.json') -Encoding utf8
+[ordered]@{builtUtc=(Get-Date).ToUniversalTime().ToString('o');version='1.2.021';dll=$dll;sha256=(Get-FileHash -LiteralPath $dll -Algorithm SHA256).Hash.ToLowerInvariant();sourceFiles=@($sourceFiles|ForEach-Object{[ordered]@{name=$_.Name;sha256=(Get-FileHash -LiteralPath $_.FullName).Hash.ToLowerInvariant()}})}|ConvertTo-Json -Depth 4|Set-Content -LiteralPath (Join-Path $build 'build-receipt.json') -Encoding utf8
 Get-Content -Raw -LiteralPath (Join-Path $build 'build-receipt.json')
+
+
+
+
+
+
+
+

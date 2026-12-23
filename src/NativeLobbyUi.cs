@@ -11,7 +11,7 @@ using EM.Network.Lobby;
 
 // Custom controls use a dedicated UGUI overlay with top-left local units.
 // Native controls retain their callbacks; temporary layout is fully restored.
-public static class SanctuaryLobbyUi {
+public static partial class SanctuaryLobbyUi {
  const float RosterLeftInset=8,ReadyColumnCenter=877,ReadyColumnWidth=64;
  static readonly HashSet<int> portraitDiagnostics=new HashSet<int>();
  public sealed class LobbyGlyph : MaskableGraphic {
@@ -20,6 +20,7 @@ public static class SanctuaryLobbyUi {
   protected override void OnPopulateMesh(VertexHelper mesh){mesh.Clear();var r=rectTransform.rect;Vector2 c=r.center;float s=Mathf.Min(r.width,r.height)/24;Color32 tint=color;
    if(Kind==1){float direction=Up?-1:1;Line(mesh,c+new Vector2(-5,2*direction)*s,c+new Vector2(0,-3*direction)*s,1.6f*s,tint);Line(mesh,c+new Vector2(0,-3*direction)*s,c+new Vector2(5,2*direction)*s,1.6f*s,tint);return;}
    if(Kind==3){var points=new[]{new Vector2(-8,-5),new Vector2(-10,5),new Vector2(-4,1),new Vector2(0,8),new Vector2(4,1),new Vector2(10,5),new Vector2(8,-5),new Vector2(-8,-5)};for(int i=1;i<points.Length;i++)Line(mesh,c+points[i-1]*s,c+points[i]*s,1.7f*s,tint);return;}
+   if(Kind==5){Line(mesh,c+new Vector2(-9,-7)*s,c+new Vector2(9,-7)*s,2*s,tint);Line(mesh,c+new Vector2(-9,-7)*s,c+new Vector2(0,9)*s,2*s,tint);Line(mesh,c+new Vector2(9,-7)*s,c+new Vector2(0,9)*s,2*s,tint);Line(mesh,c+new Vector2(0,3)*s,c+new Vector2(0,-1)*s,2*s,tint);Line(mesh,c+new Vector2(0,-3)*s,c+new Vector2(0,-4)*s,2*s,tint);return;}
    if(Kind==4){mesh.AddVert(c+new Vector2(-5,-7)*s,tint,Vector2.zero);mesh.AddVert(c+new Vector2(-5,7)*s,tint,Vector2.zero);mesh.AddVert(c+new Vector2(7,0)*s,tint,Vector2.zero);mesh.AddTriangle(0,1,2);return;}
    const int segments=32;for(int i=0;i<segments;i++){float a=i*Mathf.PI*2/segments,b=(i+1)*Mathf.PI*2/segments;float outer=Kind==2?(i%4<2?10:8):10,inner=Kind==2?4.5f:8;int n=mesh.currentVertCount;mesh.AddVert(c+new Vector2(Mathf.Cos(a),Mathf.Sin(a))*outer*s,tint,Vector2.zero);mesh.AddVert(c+new Vector2(Mathf.Cos(b),Mathf.Sin(b))*outer*s,tint,Vector2.zero);mesh.AddVert(c+new Vector2(Mathf.Cos(b),Mathf.Sin(b))*inner*s,tint,Vector2.zero);mesh.AddVert(c+new Vector2(Mathf.Cos(a),Mathf.Sin(a))*inner*s,tint,Vector2.zero);mesh.AddTriangle(n,n+1,n+2);mesh.AddTriangle(n,n+2,n+3);}
    if(Kind==0&&Ready){Line(mesh,c+new Vector2(-5,0)*s,c+new Vector2(-1,-4)*s,2*s,tint);Line(mesh,c+new Vector2(-1,-4)*s,c+new Vector2(6,5)*s,2*s,tint);}
@@ -95,7 +96,10 @@ public static class SanctuaryLobbyUi {
   internal CanvasGroup Group;internal bool Added,Interactable,Blocks;internal float Alpha;
   internal void Restore(){if(Group==null)return;if(Added)UnityEngine.Object.Destroy(Group);else{Group.alpha=Alpha;Group.interactable=Interactable;Group.blocksRaycasts=Blocks;}}
  }
- sealed class Option {internal string Text;internal Action Select;internal Color? Color;internal Sprite Icon;internal SanctuaryLobbyState.FactionChoice Portrait;internal Option(string text,Action select,Color? color=null,Sprite icon=null,SanctuaryLobbyState.FactionChoice portrait=null){Text=text;Select=select;Color=color;Icon=icon;Portrait=portrait;}}
+ sealed class Option {internal string Text;internal Action Select;internal Color? Color;internal Sprite Icon;internal SanctuaryLobbyState.FactionChoice Portrait;internal LobbyPresetRuntime.PresetUiEntry Preset;internal Option(string text,Action select,Color? color=null,Sprite icon=null,SanctuaryLobbyState.FactionChoice portrait=null){Text=text;Select=select;Color=color;Icon=icon;Portrait=portrait;}}
+ static Component footerLeave,footerSettings;
+ static Transform footerMods;
+ static readonly List<RaycastResult> footerHits=new List<RaycastResult>();
  static GameObject root,popup,modal,rosterRows,markers;
  static RectTransform rootRect,rosterViewport,rowContent,mapRect,mapContent,settingsContent;
  static Canvas canvas;static TMP_FontAsset font;static TMP_InputField presetName;
@@ -113,17 +117,17 @@ public static class SanctuaryLobbyUi {
  static bool LobbyVisible(){try{
   if(!SanctuaryLobbyState.PrivateContracts||!SanctuaryLobbyState.InLobby)return false;
   var t=SanctuaryLobbyState.FindType("EM.UI.InterfaceManager");var i=t.GetField("Instance",SanctuaryLobbyState.StaticAll).GetValue(null);
-  if(i==null||Convert.ToInt32(t.GetField("currentWindow",SanctuaryLobbyState.InstanceAll).GetValue(i))!=6)return false;
+  if(i==null||!NativeLobbyWindow.IsLobby(NativeLobbyWindow.Read()))return false;
   foreach(string name in new[]{"loadingModalWindow","simpleMessageModalWindow","exitModalWindow","questionModalWindow"}){
    var f=t.GetField(name,SanctuaryLobbyState.InstanceAll);if(f==null)return false;var modalWindow=f.GetValue(i) as Component;if(modalWindow!=null&&modalWindow.gameObject.activeInHierarchy&&!(name=="loadingModalWindow"&&ClosingLoadingModal()))return false;
   }
-  var lobby=EM.UI.LobbyInterface.Instance;var picker=lobby==null?null:lobby.transform.Find("Mods Lobby Panel");return picker==null||!picker.gameObject.activeInHierarchy;
+  return true; // Remmy picker is layered over this lobby, not a screen transition.
  }catch{return false;}}
 
  public static void TickCanvas(){
   if(ticking)return;ticking=true;try{TickCanvasCore();}finally{ticking=false;}
  }
- static int NativeWindow(){try{var t=SanctuaryLobbyState.FindType("EM.UI.InterfaceManager");var i=t.GetField("Instance",SanctuaryLobbyState.StaticAll).GetValue(null);return i==null?-1:Convert.ToInt32(t.GetField("currentWindow",SanctuaryLobbyState.InstanceAll).GetValue(i));}catch{return -1;}}
+ static bool IsNativeGameLoading(){return NativeLobbyWindow.IsGameLoading(NativeLobbyWindow.Read());}
  static bool ClosingLoadingModal(){try{
   var type=SanctuaryLobbyState.FindType("EM.UI.InterfaceManager");var instance=type.GetField("Instance",SanctuaryLobbyState.StaticAll).GetValue(null);var field=type.GetField("loadingModalWindow",SanctuaryLobbyState.InstanceAll);var modal=instance==null||field==null?null:field.GetValue(instance) as Component;if(modal==null)return false;
   var open=modal.GetType().GetField("isOn",SanctuaryLobbyState.InstanceAll);var modalCanvas=modal.GetComponent<Canvas>();bool known=open!=null&&open.FieldType==typeof(bool);bool above=modalCanvas!=null&&modalCanvas.enabled&&modalCanvas.overrideSorting&&modalCanvas.sortingLayerID==0&&modalCanvas.sortingOrder>250;
@@ -141,18 +145,18 @@ public static class SanctuaryLobbyUi {
    if(!LobbyVisible()){
     // TransitionTo changes currentWindow before Beam finishes fading the lobby.
     // Keep the modded outgoing frame until its actual native animation is hidden.
-    if(LobbyUiGeometry.RetainOutgoing(committed,NativeWindow(),nativeLobby!=null&&nativeLobby.gameObject.activeInHierarchy,nativeFade!=null,nativeFade==null?0:nativeFade.alpha)){ClosePopup();CloseModal();RefreshChoicePresentation();MirrorOverlay(false);return;}
+    if(LobbyUiGeometry.RetainOutgoing(committed,IsNativeGameLoading(),nativeLobby!=null&&nativeLobby.gameObject.activeInHierarchy,nativeFade!=null,nativeFade==null?0:nativeFade.alpha)){ClosePopup();CloseModal();RefreshChoicePresentation();MirrorOverlay(false);return;}
     RestoreNativeLayout();return;
    }
    var lobby=EM.UI.LobbyInterface.Instance;if(lobby==null||!lobby.gameObject.activeInHierarchy){RestoreNativeLayout();return;}
    if(nativeLobby!=null&&nativeLobby!=lobby)RestoreNativeLayout();
    if(root!=null&&(attachedWidth!=Screen.width||attachedHeight!=Screen.height))RestoreNativeLayout();
    if(root==null){if(DateTime.UtcNow<nextRetry)return;Attach(lobby);}
-   MirrorOverlay(true);
+   bool remmyOpen=KeepRemmyModsAbove(lobby);if(remmyOpen)CloseModal();MirrorOverlay(!remmyOpen);
    foreach(var placement in nativePlacements)placement.Mirror();
    foreach(var button in nativeButtonLayouts)button.Apply();
    if(DateTime.UtcNow<nextRefresh)return;nextRefresh=DateTime.UtcNow.AddMilliseconds(150);
-   bool dirty=Refresh();if(committed){SuppressChildGroups();HideNativeDecoration();}if(dirty||!committed)Canvas.ForceUpdateCanvases();
+   bool dirty=Refresh();RefreshBuiltInMods();RefreshChatTabs();if(committed){SuppressChildGroups();HideNativeDecoration();}if(dirty||!committed)Canvas.ForceUpdateCanvases();
    if(!committed){ValidateRenderState();HideNativePanels();LayoutNativeControls();committed=true;Log("UGUI candidate committed; visual acceptance still requires the user test.");}
    if(diagnostics<3&&Time.frameCount-attachedFrame>diagnostics*60){ValidateRenderState();LogDiagnostics();diagnostics++;}
   }catch(Exception ex){string message=SanctuaryLobbyState.Root(ex);RestoreNativeLayout();nextRetry=DateTime.UtcNow.AddSeconds(5);if(message!=lastError){lastError=message;Log("UGUI candidate restored native lobby: "+message);}}
@@ -167,7 +171,7 @@ public static class SanctuaryLobbyUi {
   var scaler=root.GetComponent<CanvasScaler>();scaler.uiScaleMode=CanvasScaler.ScaleMode.ScaleWithScreenSize;scaler.referenceResolution=new Vector2(1672,941);scaler.screenMatchMode=CanvasScaler.ScreenMatchMode.Expand;
   Canvas.ForceUpdateCanvases();var layout=LobbyUiGeometry.Layout(rootRect.rect.width,rootRect.rect.height);float right=500,left=1076;
   headerCard=Panel(rootRect,"Native lobby header",LayoutRect(layout[0]),Ink);chatCard=Panel(rootRect,"Native lobby chat",LayoutRect(layout[3]),Ink);footerCard=Panel(rootRect,"Native lobby footer",LayoutRect(layout[5]),Ink);
-  Label(chatCard,"CHAT",new Rect(14,6,left-28,25),18,Accent);
+  BuildChatTabs();
   var roster=Panel(rootRect,"Compact Roster",LayoutRect(layout[1]),Ink);
   Header(roster,"SLOT",13,50);Header(roster,"PLAYER",78,221);Header(roster,"FACTION",323,161);Header(roster,"COMMANDER",503,221);Header(roster,"TEAM",751,84);Label(roster,"READY",new Rect(RosterLeftInset+ReadyColumnCenter-ReadyColumnWidth/2,1,ReadyColumnWidth,25),13,Accent,TextAlignmentOptions.Center);
   rowContent=Scroll(roster,new Rect(RosterLeftInset,29,left-16,363),out rosterViewport);
@@ -181,10 +185,10 @@ public static class SanctuaryLobbyUi {
   changeMap=Button(info,"CHANGE MAP",new Rect(right-120,7,108,26),OpenNativeMapSettings);
   var settings=Panel(rootRect,"Match Settings",LayoutRect(layout[4]),Ink);
   Label(settings,"MATCH SETTINGS",new Rect(12,6,right-24,26),18,Accent);
-  RectTransform unused;settingsContent=Scroll(settings,new Rect(6,38,right-12,266),out unused,true);SetHeight(settingsContent,398);
+  RectTransform unused;settingsContent=Scroll(settings,new Rect(6,38,right-12,266),out unused,true);SetHeight(settingsContent,492);
   BuildSettings(right-32);
   rulesCard=Panel(rootRect,"Lobby rules and mods",LayoutRect(layout[6]),Ink);
-  Button(rulesCard,"LOBBY RULES",new Rect(10,4,160,29),()=>{rulesTab=0;Invalidate();});Button(rulesCard,"OBSERVERS",new Rect(180,4,155,29),()=>{rulesTab=1;Invalidate();});var modsTab=Button(rulesCard,"MODS",new Rect(345,4,180,29),()=>{rulesTab=2;Invalidate();});modsTabText=modsTab.GetComponentInChildren<TextMeshProUGUI>();
+  Button(rulesCard,"LOBBY RULES",new Rect(10,4,160,29),()=>{rulesTab=0;Invalidate();});Button(rulesCard,"OBSERVERS",new Rect(180,4,155,29),()=>{rulesTab=1;Invalidate();});var modsTab=Button(rulesCard,"MODS",new Rect(345,4,180,29),OpenBuiltInMods);modsTabText=modsTab.GetComponentInChildren<TextMeshProUGUI>();
   RectTransform rulesViewport;rulesContent=Scroll(rulesCard,new Rect(12,39,left-24,85),out rulesViewport);rulesText=Label(rulesContent,"",new Rect(0,0,left-40,84),14,Muted);rulesText.enableWordWrapping=true;
   observeButton=Button(rulesContent,"BECOME OBSERVER",new Rect(left-232,0,192,29),()=>{SanctuaryLobbyState.ChangeType(PlayerType.Observer);Invalidate();});
   attachedFrame=Time.frameCount;attachedWidth=Screen.width;attachedHeight=Screen.height;diagnostics=0;rosterKey=markerKey=mapKey=null;nextRefresh=DateTime.MinValue;
@@ -220,14 +224,24 @@ public static class SanctuaryLobbyUi {
   if(output.horizontalScrollbar!=null&&!output.horizontalScrollbar.transform.IsChildOf(output.transform))PlaceNative(output.horizontalScrollbar,chatCard,new Rect(14,34+outputHeight-10,chatCard.rect.width-38,10));
   var chatInput=NativeField("chatInput");PlaceNative(chatInput,chatCard,new Rect(14,chatCard.rect.height-30,chatCard.rect.width-28,20));
   var input=chatInput as TMP_InputField;if(input!=null){CompactChatText(input.textComponent);CompactChatText(input.placeholder as TMP_Text);}
-  PlaceNative(NativeField("leaveButton"),footerCard,new Rect(14,10,172,38));
-  PlaceNative(settings,footerCard,new Rect(194,10,172,38));
-  if(mods!=null)PlaceNative(mods,footerCard,new Rect(374,10,172,38));
-  foreach(string field in new[]{"readyButton","notReadyButton","hostReadyButton","hostNotReadyButton"})PlaceNative(NativeField(field),footerCard,new Rect(1254,10,133,38));
-  PlaceNative(NativeField("hostStartButton"),footerCard,new Rect(1401,10,177,38));
+  LobbyChatPlayerColors.AttachView();
+  // Move the original Beam receiver, not a proxy. Its original UnityEvent
+  // remains the only place that dispatches the stock Leave + Back path.
+  var footer=LobbyUiGeometry.NativeFooter(footerCard.rect.width);
+  var leave=NativeField("leaveButton");
+  if(leave==null||leave.transform.parent==null||leave.transform==settings?.transform)
+   throw new InvalidOperationException("Native Leave control is unavailable.");
+  PlaceNative(leave,footerCard,LayoutRect(footer[0]));
+  footerLeave=leave;
+  footerSettings=settings;
+  footerMods=mods;
+  if(mods!=null)PlaceNative(mods,footerCard,LayoutRect(footer[1]));
+  PlaceNative(settings,footerCard,LayoutRect(footer[2]));
+  foreach(string field in new[]{"readyButton","notReadyButton","hostReadyButton","hostNotReadyButton"})PlaceNative(NativeField(field),footerCard,LayoutRect(footer[3]));
+  PlaceNative(NativeField("hostStartButton"),footerCard,LayoutRect(footer[4]));
   // Beam's serialized Normal state can retain a 450px width beneath a 172px
   // root. Constrain all visual states without replacing its event receiver.
-  foreach(string field in new[]{"readyButton","notReadyButton","hostReadyButton","hostNotReadyButton","hostStartButton"}){var presentation=new NativeButtonLayout(NativeField(field));nativeButtonLayouts.Add(presentation);presentation.Apply();}
+  foreach(string field in new[]{"leaveButton","readyButton","notReadyButton","hostReadyButton","hostNotReadyButton","hostStartButton"}){var presentation=new NativeButtonLayout(NativeField(field));nativeButtonLayouts.Add(presentation);presentation.Apply();}
  }
  static string NativeText(Component info,string field){var f=info.GetType().GetField(field,SanctuaryLobbyState.InstanceAll);var text=f==null?null:f.GetValue(info) as TMP_Text;return text==null?"":text.text;}
  static void OpenNativeMapSettings(){
@@ -241,26 +255,27 @@ public static class SanctuaryLobbyUi {
   teamButton=Dropdown(settingsContent,"Auto Teams: Off",new Rect(8,39,w-16,32),()=>OpenChoices(teamButton.GetComponent<RectTransform>(),SanctuaryLobbyState.TeamNames.Select((n,i)=>new Option(n,()=>{if(SanctuaryLobbyState.IsHost)SanctuaryLobbyState.ApplyTeamPolicy((SanctuaryTeamPolicy)i);Invalidate();})).ToArray()));teamText=teamButton.GetComponentInChildren<TextMeshProUGUI>();
   Button(settingsContent,"PERSONAL SETTINGS",new Rect(8,78,w-16,30),ShowPersonal);
   Label(settingsContent,"LOBBY PRESETS",new Rect(8,115,w-16,23),18,Accent);
-  Button choose=null;choose=Dropdown(settingsContent,"Choose layout",new Rect(8,144,w-16,31),()=>OpenChoices(choose.GetComponent<RectTransform>(),LobbyPresetRuntime.PresetEntries().Select(p=>new Option(p.Name+" ["+p.Mode+"]",()=>{selectedPreset=p.Number;presetName.SetTextWithoutNotify(p.Name);Invalidate();})).ToArray()));presetText=choose.GetComponentInChildren<TextMeshProUGUI>();
+  Button choose=null;choose=Dropdown(settingsContent,"Choose layout",new Rect(8,144,w-16,31),()=>OpenPresetList(choose.GetComponent<RectTransform>()));presetText=choose.GetComponentInChildren<TextMeshProUGUI>();
   float third=(w-32)/3;apply=Button(settingsContent,"LOAD",new Rect(8,183,third,30),()=>Message(LobbyPresetRuntime.ApplyPresetFromUi(selectedPreset)));update=Button(settingsContent,"SAVE",new Rect(16+third,183,third,30),()=>Message(LobbyPresetRuntime.UpdatePresetFromUi(selectedPreset)));delete=Button(settingsContent,"DELETE",new Rect(24+2*third,183,third,30),ConfirmDelete);
   presetName=Input(settingsContent,"New preset",new Rect(8,221,w*.48f-12,31));
   float actionWidth=(w*.52f-20)/2;save=Button(settingsContent,"SAVE AS",new Rect(w*.48f+4,221,actionWidth,31),()=>Message(LobbyPresetRuntime.CreatePresetFromUi(presetName.text)));rename=Button(settingsContent,"RENAME",new Rect(w*.48f+12+actionWidth,221,actionWidth,31),()=>Message(LobbyPresetRuntime.RenamePresetFromUi(selectedPreset,presetName.text)));
   messageText=Label(settingsContent,"",new Rect(8,260,w-16,42),12,Muted);messageText.enableWordWrapping=true;
-  unitRestrictionsButton=Button(settingsContent,"Unit Restrictions",new Rect(8,310,w-16,32),OpenUnitRestrictions);
-  unitRestrictionsReason=Label(settingsContent,"",new Rect(8,348,w-16,44),11,Muted);unitRestrictionsReason.enableWordWrapping=true;
+  BuildQuickRestrictions(w);
+  unitRestrictionsButton=Button(settingsContent,"MORE",new Rect(8,402,w-16,32),OpenUnitRestrictions);
+  unitRestrictionsReason=Label(settingsContent,"",new Rect(8,442,w-16,44),11,Muted);unitRestrictionsReason.enableWordWrapping=true;
  }
- static void OpenUnitRestrictions(){ClosePopup();string reason;if(!LobbyUnitRestrictions.Open(out reason)){unitRestrictionsReason.text=reason??"Unit Restrictions is unavailable.";Message(reason);return;}RestoreNativeLayout();}
+ static void OpenUnitRestrictions(){ClosePopup();OpenInactiveRestrictions();}
  static void ChangeMode(SanctuaryLobbyMode mode){if(!SanctuaryLobbyState.SetMode(mode))Message("Mode change was not applied. Check the lobby warning.");Invalidate();}
  static void Message(string text){if(messageText!=null)messageText.text=text;Invalidate();}
  static void Invalidate(){rosterKey=null;nextRefresh=DateTime.MinValue;}
  static bool Refresh(){
   var state=LobbyManager.CurrentState;if(state==null)return false;
   string currentCatalog=LobbyFactionIcons.CatalogKey(SanctuaryLobbyState.Choices());if(currentCatalog!=catalogKey){catalogKey=currentCatalog;rosterKey=markerKey=null;}
-  bool host=SanctuaryLobbyState.IsHost,editable=host&&SanctuaryLobbyState.CanEdit;
+  bool host=SanctuaryLobbyState.IsHost,editable=host&&SanctuaryLobbyState.CanEdit&&!LobbyPresetRuntime.IsApplying;
   changeMap.interactable=editable;modeButton.interactable=teamButton.interactable=editable;save.interactable=editable;apply.interactable=update.interactable=rename.interactable=delete.interactable=editable&&selectedPreset>0;
-  unitRestrictionsButton.interactable=LobbyUnitRestrictions.CanOpen;unitRestrictionsReason.text=LobbyUnitRestrictions.Reason??"";
+  unitRestrictionsButton.interactable=LobbyUnitRestrictions.CanOpen;unitRestrictionsReason.text=LobbyUnitRestrictions.Reason??"";RefreshQuickRestrictions();refreshInactiveRestrictions?.Invoke();
   modeText.text="Mode: "+(SanctuaryLobbyState.Mode==SanctuaryLobbyMode.Vanilla?"Vanilla Lobby":"Overhauled Lobby");teamText.text="Auto Teams: "+SanctuaryLobbyState.TeamNames[(int)SanctuaryLobbyState.TeamPolicy];
-  var selected=LobbyPresetRuntime.PresetEntries().FirstOrDefault(p=>p.Number==selectedPreset);presetText.text=selected==null?"Choose layout":selected.Name;
+  var selected=LobbyPresetRuntime.PresetEntries().FirstOrDefault(p=>p.Number==selectedPreset);presetText.text=selected==null?"Choose layout":selected.DisplayName;
   string reason=SanctuaryLobbyState.StartBlockReason();if(!string.IsNullOrEmpty(reason))messageText.text=reason;else if(!string.IsNullOrEmpty(shownStartReason)&&messageText.text==shownStartReason)messageText.text="";shownStartReason=reason;
   string currentMap=state.mapPath;if(currentMap!=mapKey){mapKey=currentMap;map=LobbyMapData.Read(AppDomain.CurrentDomain.BaseDirectory,currentMap);rosterKey=markerKey=null;}
   var info=(Component)nativeLobby.GetType().GetField("lobbyInfoPanel",SanctuaryLobbyState.InstanceAll).GetValue(nativeLobby);
@@ -392,14 +407,24 @@ public static class SanctuaryLobbyUi {
  static string ColorName(int i){return i<0||i>=SanctuaryLobbyState.ColorNames.Length?"None / Off":SanctuaryLobbyState.ColorNames[i];}
  static string CommanderName(string id){var c=SanctuaryLobbyState.Choices().FirstOrDefault(x=>x.Identity==id);return c==null?"Default":c.CommanderName;}
  static RectTransform Modal(string title,float w,float h){CloseModal();ClosePopup();modal=Element(rootRect,"Modal");Stretch(modal.GetComponent<RectTransform>());modal.AddComponent<Image>().color=new Color(0,0,0,.7f);var p=Panel(modal.transform,title,new Rect((rootRect.rect.width-w)/2,(rootRect.rect.height-h)/2,w,h),Ink);Label(p,title,new Rect(18,12,w-36,30),20,Accent);return p;}
- static void CloseModal(){ClosePopup();if(modal!=null){modal.SetActive(false);UnityEngine.Object.Destroy(modal);}modal=null;}
- static void ClosePopup(){popupPortraits.Clear();if(popup!=null){popup.SetActive(false);UnityEngine.Object.Destroy(popup);}popup=null;}
+ static void CloseModal(){refreshInactiveRestrictions=null;disposeRestrictionBrowser?.Invoke();disposeRestrictionBrowser=null;refreshShieldOption=null;builtInMods=null;builtInModsKey=null;ClosePopup();if(modal!=null){modal.SetActive(false);UnityEngine.Object.Destroy(modal);}modal=null;}
+ static void ClosePopup(){HidePresetTooltip();popupPortraits.Clear();if(popup!=null){popup.SetActive(false);UnityEngine.Object.Destroy(popup);}popup=null;}
+ static void OpenPresetList(RectTransform owner){
+  var entries=LobbyPresetRuntime.PresetEntries();
+  if(entries.Length==0){Message("No saved presets are available. Save the current lobby to create one, or check the game log if yours are missing.");return;}
+  OpenChoices(owner,entries.Select(p=>new Option(p.DisplayName,()=>{selectedPreset=p.Number;presetName.SetTextWithoutNotify(p.Name);Invalidate();}){Preset=p}).ToArray());
+ }
  static void OpenChoices(RectTransform owner,Option[] options){
   ClosePopup();if(options.Length==0)return;var corners=new Vector3[4];owner.GetWorldCorners(corners);Vector2 point;RectTransformUtility.ScreenPointToLocalPointInRectangle(rootRect,RectTransformUtility.WorldToScreenPoint(null,corners[0]),null,out point);float x=point.x+rootRect.rect.width/2,y=rootRect.rect.height/2-point.y+2,w=Mathf.Clamp(owner.rect.width,160,460),available=rootRect.rect.height-y-14;
-  if(available<60){Message("Scroll the control higher to open its menu.");return;}
+  if(available<60){ // Open above rather than making lower controls appear unclickable.
+   Vector2 top;RectTransformUtility.ScreenPointToLocalPointInRectangle(rootRect,RectTransformUtility.WorldToScreenPoint(null,corners[1]),null,out top);
+   float bottom=rootRect.rect.height/2-top.y-2;available=bottom-14;
+   if(available<60){Message("Scroll the control toward the middle to open its menu.");return;}
+   y=bottom-Mathf.Min(250,Mathf.Min(available,options.Length*32+8));
+  }
   popup=Element(rootRect,"Dropdown dismiss layer");Stretch(popup.GetComponent<RectTransform>());popup.AddComponent<Image>().color=Color.clear;var dismiss=popup.AddComponent<Button>();dismiss.onClick.AddListener(ClosePopup);
   var box=Panel(popup.transform,"Dropdown",new Rect(Mathf.Clamp(x,10,rootRect.rect.width-w-10),y,w,Mathf.Min(250,Mathf.Min(available,options.Length*32+8))),Ink);RectTransform viewport;bool overflow=options.Length*32>box.rect.height-8;var content=Scroll(box,new Rect(4,4,w-8,box.rect.height-8),out viewport,overflow);SetHeight(content,options.Length*32);
-  for(int i=0;i<options.Length;i++){Option option=options[i];var b=Button(content,option.Text,new Rect(0,i*32,content.rect.width-6,30),()=>{ClosePopup();option.Select();});if(option.Portrait!=null)BindPortrait(b,option.Portrait,true);else if(option.Icon!=null)SetButtonIcon(b,option.Icon);if(option.Color.HasValue){var swatch=Panel(b.transform,"Swatch",new Rect(3,5,20,20),option.Color.Value);swatch.GetComponent<Image>().raycastTarget=false;}}
+  for(int i=0;i<options.Length;i++){Option option=options[i];var b=Button(content,option.Text,new Rect(0,i*32,content.rect.width-6,30),()=>{ClosePopup();option.Select();});if(option.Preset!=null)BindPresetHover(b,option.Preset);if(option.Portrait!=null)BindPortrait(b,option.Portrait,true);else if(option.Icon!=null)SetButtonIcon(b,option.Icon);if(option.Color.HasValue){var swatch=Panel(b.transform,"Swatch",new Rect(3,5,20,20),option.Color.Value);swatch.GetComponent<Image>().raycastTarget=false;}}
  }
 
  static void HideNativePanels(){foreach(string field in new[]{"playerScrollRect","lobbyInfoPanel"}){var component=nativeLobby.GetType().GetField(field,SanctuaryLobbyState.InstanceAll).GetValue(nativeLobby) as Component;if(component==null)throw new MissingFieldException(field);var group=component.GetComponent<CanvasGroup>();bool added=group==null;if(added)group=component.gameObject.AddComponent<CanvasGroup>();hidden.Add(new HiddenGroup{Group=group,Added=added,Alpha=group.alpha,Interactable=group.interactable,Blocks=group.blocksRaycasts});group.alpha=0;group.interactable=false;group.blocksRaycasts=false;}SuppressChildGroups();HideNativeDecoration();}
@@ -456,6 +481,8 @@ public static class SanctuaryLobbyUi {
  static void SuppressChildGroups(){foreach(var parent in hidden){if(parent.Group==null)continue;foreach(var child in parent.Group.GetComponentsInChildren<CanvasGroup>(true)){if(child==parent.Group)continue;if(!ignoredGroups.ContainsKey(child))ignoredGroups.Add(child,child.ignoreParentGroups);child.ignoreParentGroups=false;}}}
  static void RestoreSafely(Action action){try{action();}catch(Exception ex){Log("Native layout restoration continued after: "+SanctuaryLobbyState.Root(ex));}}
  public static void RestoreNativeLayout(){
+  RestoreSafely(ReleaseChatTabs);
+  RestoreSafely(ReleaseRemmyModsBackdrop);
   RestoreSafely(CloseModal);
   rowPortraits.Clear();popupPortraits.Clear();portraitDiagnostics.Clear();
   foreach(var button in nativeButtonLayouts)RestoreSafely(button.Restore);nativeButtonLayouts.Clear();
@@ -468,10 +495,33 @@ public static class SanctuaryLobbyUi {
   foreach(var item in ignoredGroups)RestoreSafely(()=>{if(item.Key!=null)item.Key.ignoreParentGroups=item.Value;});ignoredGroups.Clear();
   foreach(var item in hidden)RestoreSafely(()=>item.Restore());hidden.Clear();
   RestoreSafely(()=>{if(root!=null){root.SetActive(false);UnityEngine.Object.Destroy(root);}});
+  footerLeave=footerSettings=null;footerMods=null;footerHits.Clear();
   root=null;rootRect=null;nativeLobby=null;nativeFade=null;overlayFade=null;committed=false;rosterKey=markerKey=mapKey=null;diagnostics=0;
  }
  static void ValidateRenderState(){if(root==null||!root.activeInHierarchy||canvas==null||!canvas.enabled||EventSystem.current==null)throw new InvalidOperationException("UGUI root is inactive or cannot receive input.");if(mapImage==null||!mapImage.enabled)throw new InvalidOperationException("Map preview control is unavailable.");Rect screen=new Rect(0,0,Screen.width,Screen.height);foreach(var t in new[]{rosterViewport,mapRect,modeText.rectTransform,presetText.rectTransform}){Rect r=ScreenBounds(t);if(!screen.Overlaps(r)||r.xMin<0||r.yMin<0||r.xMax>Screen.width+1||r.yMax>Screen.height+1)throw new InvalidOperationException("Control is outside screen: "+PathOf(t)+" "+r);}}
- static void LogDiagnostics(){var graphics=root.GetComponentsInChildren<Graphic>();int culled=graphics.Count(g=>g.canvasRenderer.cull);Log("UGUI visibility sample "+diagnostics+": frame="+Time.frameCount+", render="+canvas.renderMode+", order="+canvas.sortingOrder+", active="+root.activeInHierarchy+", graphics="+graphics.Length+", culled="+culled+", map="+ScreenBounds(mapRect)+", sprite="+(mapImage.sprite==null?"pending":mapImage.sprite.name)+", alpha="+mapImage.canvasRenderer.GetInheritedAlpha()+", roster="+ScreenBounds(rosterViewport)+", mode="+ScreenBounds(modeText.rectTransform)+", preset="+ScreenBounds(presetText.rectTransform)+". This records render state, not screenshot acceptance.");}
+ // Runtime evidence on the real game: sample EventSystem's actual top
+ // pointer receiver, rather than treating a drawn graphic as clickable.
+ static void CheckFooterTargets(){
+  if(footerLeave==null||overlayFade==null||!overlayFade.blocksRaycasts||popup!=null||modal!=null)return;
+  var e=EventSystem.current;if(e==null)return;
+  var leave=footerLeave.transform as RectTransform;
+  if(leave==null||!leave.IsChildOf(footerCard))throw new InvalidOperationException("Native Leave layout was lost.");
+  var settings=footerSettings==null?null:footerSettings.transform as RectTransform;
+  var mods=footerMods as RectTransform;
+  Log("Footer pointer sample Left-to-right: Leave="+FooterTopTarget(e,leave)+"; Mods="+FooterTopTarget(e,mods)+"; Settings="+FooterTopTarget(e,settings)+"; screenLeft="+ScreenBounds(leave).xMin.ToString("0.0"));
+ }
+ static string FooterTopTarget(EventSystem e,RectTransform owner){
+  if(owner==null||!owner.gameObject.activeInHierarchy)return "inactive";
+  var w=owner.TransformPoint(owner.rect.center);
+  var data=new PointerEventData(e){position=RectTransformUtility.WorldToScreenPoint(null,w)};
+  footerHits.Clear();e.RaycastAll(data,footerHits);
+  if(footerHits.Count==0)return "no hit";
+  var result=footerHits[0].gameObject;
+  var click=ExecuteEvents.GetEventHandler<IPointerClickHandler>(result);
+  bool expected=click==owner.gameObject;
+  return (expected?"OK ":"blocked by ")+PathOf((click!=null?click:result).transform);
+ }
+ static void LogDiagnostics(){CheckFooterTargets();var graphics=root.GetComponentsInChildren<Graphic>();int culled=graphics.Count(g=>g.canvasRenderer.cull);Log("UGUI visibility sample "+diagnostics+": frame="+Time.frameCount+", render="+canvas.renderMode+", order="+canvas.sortingOrder+", active="+root.activeInHierarchy+", graphics="+graphics.Length+", culled="+culled+", map="+ScreenBounds(mapRect)+", sprite="+(mapImage.sprite==null?"pending":mapImage.sprite.name)+", alpha="+mapImage.canvasRenderer.GetInheritedAlpha()+", roster="+ScreenBounds(rosterViewport)+", mode="+ScreenBounds(modeText.rectTransform)+", preset="+ScreenBounds(presetText.rectTransform)+". This records render state, not screenshot acceptance.");}
  static Rect ScreenBounds(RectTransform t){var c=new Vector3[4];t.GetWorldCorners(c);return Rect.MinMaxRect(c[0].x,Screen.height-c[2].y,c[2].x,Screen.height-c[0].y);}
  static string PathOf(Transform t){string p=t.name;for(int i=0;t.parent!=null&&i<6;i++){t=t.parent;p=t.name+"/"+p;}return p;}
  static void Log(string text){if(SanctuaryOverhauledLobbyPlugin.Log!=null)SanctuaryOverhauledLobbyPlugin.Log.LogInfo(text);}
@@ -495,8 +545,8 @@ public static class SanctuaryLobbyUi {
   if(visibleBar){
    var track=Panel(go.transform,"Vertical scrollbar",new Rect(rect.width-16,16,12,Mathf.Max(12,rect.height-32)),new Color(.04f,.11f,.16f,1));var bar=track.gameObject.AddComponent<Scrollbar>();bar.direction=Scrollbar.Direction.BottomToTop;
    var sliding=Element(track,"Sliding area").GetComponent<RectTransform>();Stretch(sliding);sliding.offsetMin=new Vector2(2,2);sliding.offsetMax=new Vector2(-2,-2);var thumb=Panel(sliding,"Thumb",new Rect(0,0,8,20),Accent);Stretch(thumb);bar.handleRect=thumb;bar.targetGraphic=thumb.GetComponent<Image>();scroll.verticalScrollbar=bar;scroll.verticalScrollbarVisibility=ScrollRect.ScrollbarVisibility.Permanent;
-   var up=Button(go.transform,"",new Rect(rect.width-18,0,16,15),()=>ScrollRows(scroll,32));var upGlyph=Glyph(up.transform,1,new Rect(2,2,12,11),Accent);upGlyph.Up=true;
-   var down=Button(go.transform,"",new Rect(rect.width-18,rect.height-15,16,15),()=>ScrollRows(scroll,-32));Glyph(down.transform,1,new Rect(2,2,12,11),Accent);
+   var up=Button(go.transform,"",new Rect(rect.width-18,0,16,15),()=>ScrollRows(scroll,32));var upGlyph=Glyph(up.transform,1,new Rect(2,1.5f,12,12),Accent);upGlyph.Up=true;
+   var down=Button(go.transform,"",new Rect(rect.width-18,rect.height-15,16,15),()=>ScrollRows(scroll,-32));Glyph(down.transform,1,new Rect(2,1.5f,12,12),Accent);
    MatchChatScrollbar(track,thumb,up,down);
   }return content;
  }
@@ -506,8 +556,11 @@ public static class SanctuaryLobbyUi {
   var chat=NativeField("chatOutput") as ScrollRect;var source=chat==null?null:chat.verticalScrollbar;if(source==null)return;
   CopyImageStyle(source.handleRect==null?null:source.handleRect.GetComponent<Image>(),thumb.GetComponent<Image>());
   var background=source.transform.Find("Content/Background");if(background!=null){var line=Panel(track,"Native-style track",new Rect(5.5f,0,1,track.rect.height),Color.clear);line.GetComponent<Image>().raycastTarget=false;CopyImageStyle(background.GetComponent<Image>(),line.GetComponent<Image>());line.SetAsFirstSibling();}
-  MatchChatArrow(source.transform.Find("Top Arrow/Icon"),up);MatchChatArrow(source.transform.Find("Bottom Arrow/Icon"),down);
+  // Both custom mesh chevrons use the same center as the track/thumb. Do not copy asymmetric native art.
  }
  static void CopyImageStyle(Image source,Image target){if(source==null||target==null)return;target.sprite=source.sprite;target.type=source.type;target.color=source.color;target.preserveAspect=source.preserveAspect;}
  static void MatchChatArrow(Transform source,Button button){var original=source==null?null:source.GetComponent<Image>();if(original==null||original.sprite==null)return;var glyph=button.GetComponentInChildren<LobbyGlyph>();if(glyph!=null)glyph.enabled=false;var icon=Element(button.transform,"Native-style arrow");Place(icon.GetComponent<RectTransform>(),new Rect(2,3,12,8));var image=icon.AddComponent<Image>();CopyImageStyle(original,image);image.raycastTarget=false;}
 }
+
+
+

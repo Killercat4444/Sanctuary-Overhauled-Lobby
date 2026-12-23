@@ -2,6 +2,7 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
+using System.IO;
 using System.Reflection;
 using System.Text.RegularExpressions;
 using EM.Core;
@@ -60,18 +61,104 @@ internal static class LobbyRosterNativeData {
   }catch{return null;}
  }
  static bool ValidUnit(string unit){return !string.IsNullOrEmpty(unit)&&unit.Length<=128&&Regex.IsMatch(unit,@"\A[A-Za-z0-9_-]+\z");}
+ // Unit portraits must also work before the match asset index has been mounted.
+ // Stock icons live in the installed native Unity bundle. Registered mods may
+ // provide a portrait PNG in their own icons/commanders directory.
+ static readonly Dictionary<string,Sprite> commanderPortraits=new Dictionary<string,Sprite>(StringComparer.Ordinal);
+ static readonly Dictionary<string,DateTime> portraitRetry=new Dictionary<string,DateTime>(StringComparer.Ordinal);
+ static readonly List<UnityEngine.Object> ownedPortraits=new List<UnityEngine.Object>();
+ internal static string StockPortraitAsset(string unit){
+  if(unit!="uel0000"&&unit!="ucl0000"&&unit!="ugl0000")return null;
+  return "assets/content/sanctuary/ui/sprites/icons/units/"+unit+".png";
+ }
+ internal static string ModPortraitPath(string folder,string unit){
+  if(string.IsNullOrEmpty(folder)||!ValidUnit(unit))return null;
+  return Path.Combine(folder,"icons","commanders",unit.ToLowerInvariant()+".png");
+ }
  internal static Sprite CommanderPortrait(SanctuaryLobbyState.FactionChoice choice){
-  string unit=CommanderUnit(choice);if(!ValidUnit(unit))return null;
+  var unit=CommanderUnit(choice);if(unit==null)return null;
+  string key=choice.Identity;
+  Sprite cached;if(commanderPortraits.TryGetValue(key,out cached)&&cached!=null)return cached;
+  DateTime retry;if(portraitRetry.TryGetValue(key,out retry)&&DateTime.UtcNow<retry)return null;
+  portraitRetry[key]=DateTime.UtcNow.AddSeconds(2);
+  Sprite sprite=LoadUnitPortrait(unit);
+  if(sprite==null){
+   if(choice.FactionId.StartsWith("stock:",StringComparison.Ordinal)){
+    var asset=StockPortraitAsset(unit);
+    if(asset!=null)sprite=LoadStockCommanderPortrait(asset);
+   }else{
+    // Resolve the owner's folder from the actual current Mod API registration,
+    // never from display names, dynamic faction bytes, or an untrusted path.
+    try{
+     var entry=SanctuaryLobbyState.FindType("Sanctuary.ModApi.Factions").GetProperty("Current",SanctuaryLobbyState.StaticAll).GetValue(null,null) as IEnumerable;
+     if(entry!=null){
+      var matches=entry.Cast<object>().Where(e=>LobbyFactionIcons.MatchesIdentity(choice,e)).ToArray();
+      if(matches.Length==1){
+       var mod=matches[0].GetType().GetProperty("Mod").GetValue(matches[0],null);
+       sprite=LoadModCommanderPortrait(ModPortraitPath(Convert.ToString(mod.GetType().GetProperty("Folder").GetValue(mod,null)),unit));
+      }
+     }
+    }catch{}
+   }
+  }
+  if(sprite!=null){commanderPortraits[key]=sprite;portraitRetry.Remove(key);}
+  return sprite;
+ }
+ internal static Sprite LoadModCommanderPortrait(string path){
+  if(path==null)return null;
+  Texture2D tex=null;
   try{
-   // Same virtual path and loader as client/ui/uiUtils.lua InitializeTextures
-   // and AssetLoadingDelegates.LoadSprite. Data resolves the currently mounted
-   // native/mod art pack. A miss is deliberately not cached: the selected mod
-   // pack may still be mounting, so the next UI refresh retries safely.
-   var entry=EM.Gamedata.Data.GetFileEntry("UI/Sprites/Icons/Units/"+unit+".sansprite");
-   if(entry==null)return null;
-   var sprite=EM.Gamedata.Load.LoadGamedataSprite(entry);
-   return sprite==null?null:sprite.GetSprite();
+   var info=new FileInfo(path);if(!info.Exists||info.Length<=0||info.Length>4*1024*1024)return null;
+   byte[] data=File.ReadAllBytes(path);
+   // Refuse oversized dimensions before asking Unity to allocate.
+   if(data.Length<24||data[0]!=137||data[1]!=80||data[2]!=78||data[3]!=71||data[12]!=73||data[13]!=72||data[14]!=68||data[15]!=82)return null;
+   uint width=((uint)data[16]<<24)|((uint)data[17]<<16)|((uint)data[18]<<8)|data[19],height=((uint)data[20]<<24)|((uint)data[21]<<16)|((uint)data[22]<<8)|data[23];
+   if(width==0||height==0||width>2048||height>2048)return null;
+   tex=new Texture2D(2,2,TextureFormat.RGBA32,false);
+   var decode=typeof(ImageConversion).GetMethod("LoadImage",new[]{typeof(Texture2D),typeof(byte[]),typeof(bool)});if(decode==null||!(bool)decode.Invoke(null,new object[]{tex,data,false}))return null;
+   tex.filterMode=FilterMode.Bilinear;tex.wrapMode=TextureWrapMode.Clamp;
+   var sprite=Sprite.Create(tex,new Rect(0,0,tex.width,tex.height),new Vector2(.5f,.5f));
+   if(sprite!=null){ownedPortraits.Add(tex);ownedPortraits.Add(sprite);tex=null;}
+   return sprite;
+  }catch{return null;}finally{if(tex!=null)UnityEngine.Object.Destroy(tex);}
+ }
+ internal static Sprite LoadStockCommanderPortrait(string asset){
+  // Avoid creating a second instance of a bundle already owned by the game.
+  // Reflection keeps the existing Build.ps1 reference contract unchanged.
+  try{
+   var bundleType=Type.GetType("UnityEngine.AssetBundle, UnityEngine.AssetBundleModule",false);
+   if(bundleType==null)return null;
+   var names=bundleType.GetMethod("GetAllAssetNames",Type.EmptyTypes);
+   var load=bundleType.GetMethod("LoadAssetWithSubAssets",new[]{typeof(string),typeof(Type)});
+   var all=bundleType.GetMethod("GetAllLoadedAssetBundles",BindingFlags.Public|BindingFlags.Static);
+   if(names==null||load==null||all==null)return null;
+   foreach(var bundle in (IEnumerable)all.Invoke(null,null)){
+    if(((string[])names.Invoke(bundle,null)).Any(n=>string.Equals(n,asset,StringComparison.OrdinalIgnoreCase))){
+     var sprites=load.Invoke(bundle,new object[]{asset,typeof(Sprite)}) as UnityEngine.Object[];
+     return sprites==null?null:sprites.OfType<Sprite>().FirstOrDefault(x=>x!=null);
+    }
+   }
+   string path=Path.Combine(Application.dataPath,"Gamedata","Sanctuary","Windows","UI","Sprites","Icons","Units","Units.bundle");
+   if(!File.Exists(path))return null;
+   var open=bundleType.GetMethod("LoadFromFile",new[]{typeof(string)});var unload=bundleType.GetMethod("Unload",new[]{typeof(bool)});
+   if(open==null||unload==null)return null;
+   var owned=open.Invoke(null,new object[]{path});
+   if(owned==null)return null;
+   try{
+    var sprites=load.Invoke(owned,new object[]{asset,typeof(Sprite)}) as UnityEngine.Object[];
+    var result=sprites==null?null:sprites.OfType<Sprite>().FirstOrDefault(x=>x!=null);
+    // A successful local load has its Unity texture and Sprite owned by the
+    // returned references. Release only the archive, not those objects.
+    if(result!=null){ownedPortraits.Add(result.texture);ownedPortraits.Add(result);}
+    return result;
+   }finally{unload.Invoke(owned,new object[]{false});}
   }catch{return null;}
+ }
+ internal static Sprite LoadUnitPortrait(string unit){
+  string path=UnitRestrictionsUiRules.PortraitPath(unit);
+  if(path==null)return null;
+  // Native index path preferred if the relevant bundles are already mounted.
+  try{return EM.Content.AssetBundleLoader.Load<Sprite>(path);}catch{return null;}
  }
 
  // The game's supported avatar path is asynchronous: SteamLobbyBackend asks
@@ -123,9 +210,13 @@ internal static class LobbyRosterNativeData {
   }
  }
  internal static void ResetVisualCache(){
+  commanderPortraits.Clear();portraitRetry.Clear();
+  foreach(var asset in ownedPortraits)if(asset!=null)UnityEngine.Object.Destroy(asset);
+  ownedPortraits.Clear();
   lock(visualGate){
    if(avatarEvent!=null&&avatarHandler!=null)try{avatarEvent.RemoveEventHandler(null,avatarHandler);}catch{}
    avatarEvent=null;avatarHandler=null;avatarCache.Clear();avatarPending.Clear();avatarRequests.Clear();avatarRetry.Clear();
   }
  }
 }
+

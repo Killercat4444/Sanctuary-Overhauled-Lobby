@@ -11,8 +11,10 @@ public static partial class LobbyPresetRuntime {
   public byte Team;
   public string Faction;
   public bool Host;
-  public bool AiSpecified;
+  public bool AiSpecified;public int? AiColor;
   public string AiMod,AiKey;
+  public NativeAiSnapshot AiSettings;
+  public EM.Network.Lobby.LobbyAISettings ResolvedAiSettings;
   public string Commander;
   public object ResolvedFaction;
   public object ResolvedCommanderFaction;
@@ -22,6 +24,7 @@ public static partial class LobbyPresetRuntime {
   public int Number;
   public bool ClearOtherAI=true;
   public string Mode="Vanilla";
+  public PresetConfig Config;
   public readonly List<Seat> Seats=new List<Seat>();
  }
 
@@ -29,7 +32,7 @@ public static partial class LobbyPresetRuntime {
  static readonly BindingFlags InstanceAll=BindingFlags.Instance|BindingFlags.Public|BindingFlags.NonPublic;
  static DateTime nextTick=DateTime.MinValue;
  static Preset pending;
- public static bool IsApplying {get{return pending!=null;}}
+ public static bool IsApplying {get{return pending!=null||configPending!=null;}}
  static int phase;
  static DateTime deadline;
  static readonly Queue<byte> removals=new Queue<byte>();
@@ -53,19 +56,44 @@ public static partial class LobbyPresetRuntime {
   EnsureSelector(inLobby && isHost && !SanctuaryLobbyUi.IsActive);
    if(!isHost) CloseEditor();
    RefreshUpdateAvailability();
-   if(pending!=null) { ContinueApply(); return; }
+   if(configPending!=null){ContinuePresetConfig();return;} if(pending!=null) { ContinueApply(); return; }
    if(!inLobby || !isHost || !ControlHeld()) return;
    for(int n=1;n<=9;n++) if(KeyDown("Alpha"+n)) { Begin(n); return; }
   } catch(Exception ex) {
    string message=RootMessage(ex);
    if(message!=lastError) { lastError=message; Console.WriteLine("[Lobby Presets] "+message); }
-   if(pending!=null) Fail("Preset stopped: "+message);
+   if(configPending!=null)StopPresetConfig("Preset stopped: "+message);else if(pending!=null) Fail("Preset stopped: "+message);
   }
  }
 
- public sealed class PresetUiEntry { public int Number;public string Name;public string Mode; }
- public static PresetUiEntry[] PresetEntries(){try{return LoadPresets().OrderBy(x=>x.Number).Select(x=>new PresetUiEntry{Number=x.Number,Name=x.Name,Mode=x.Mode}).ToArray();}catch(Exception ex){lastError=RootMessage(ex);return new PresetUiEntry[0];}}
- public static string ApplyPresetFromUi(int number){try{Begin(number);return pending!=null?"Applying preset...":"Preset was not started; see the lobby message.";}catch(Exception ex){return RootMessage(ex);}}
+ public sealed class PresetUiEntry { public int Number;public string Name;public string Mode;public string FactionLabel; public string[] Issues; public string Detail; public string DisplayName { get { return Name+" ["+FactionLabel+"]"; } } }
+ // Preset faction classification is independent of the lobby mode and never
+ // resolves a dynamic registration byte. Unavailable explicit mod IDs still count.
+ static bool IsStockPresetFaction(string faction) {
+  var value=(faction??"").Trim();
+  int number;if(int.TryParse(value,out number))return number>=0&&number<=2;
+  return new[]{"EDA","Chosen","Guard","stock:eda","stock:chosen","stock:guard"}.Contains(value,StringComparer.OrdinalIgnoreCase);
+ }
+ static string ClassifyPresetFactions(Preset p) {
+  bool random=false;
+  foreach(var s in p.Seats) {
+   if(!string.IsNullOrWhiteSpace(s.Commander)&&!IsRandomChoice(s.Commander)) {
+    string mod,key,unit;
+    if(!TryCommanderIdentity(s.Commander,out mod,out key,out unit)||!string.Equals(mod,"stock",StringComparison.OrdinalIgnoreCase)||!IsStockPresetFaction(mod+":"+key))return "Modded";
+   }
+   if(IsRandomChoice(s.Faction)){random=true;continue;}
+   if(!IsStockPresetFaction(s.Faction))return "Modded";
+  }
+  return random?"Random":"Vanilla";
+ }
+ static string presetMenuDiagnostic;
+ public static PresetUiEntry[] PresetEntries(){try{
+  var entries=LoadPresets().OrderBy(x=>x.Number).Select(x=>new PresetUiEntry{Number=x.Number,Name=x.Name,Mode=x.Mode,FactionLabel=ClassifyPresetFactions(x),Issues=PresetIssues(x),Detail=PresetDetails(x)}).ToArray();
+  string detail="Presets loaded: "+entries.Length+"; file exists="+File.Exists(PresetPath)+"; path="+PresetPath;
+  if(detail!=presetMenuDiagnostic){presetMenuDiagnostic=detail;SanctuaryOverhauledLobbyPlugin.Log?.LogInfo(detail);}
+  return entries;
+ }catch(Exception ex){lastError=RootMessage(ex);if(presetMenuDiagnostic!=lastError){presetMenuDiagnostic=lastError;SanctuaryOverhauledLobbyPlugin.Log?.LogWarning("Preset list unavailable: "+lastError);}return new PresetUiEntry[0];}}
+ public static string ApplyPresetFromUi(int number){try{Begin(number);return IsApplying?"Applying preset...":"";}catch(Exception ex){return RootMessage(ex);}}
  public static string CreatePresetFromUi(string name){try{RequireEditable();var snapshot=CaptureCurrentLayout();var presets=LoadPresets();snapshot.Number=1;while(presets.Any(p=>p.Number==snapshot.Number))snapshot.Number++;snapshot.Name=ValidName(name,presets,0);presets.Add(snapshot);WritePresets(presets);return "Saved '"+snapshot.Name+"'.";}catch(Exception ex){return RootMessage(ex);}}
  public static string RenamePresetFromUi(int number,string name){try{RequireEditable();var presets=LoadPresets();var p=presets.SingleOrDefault(x=>x.Number==number);if(p==null)throw new InvalidOperationException("That preset no longer exists.");p.Name=ValidName(name,presets,number);WritePresets(presets);return "Renamed preset to '"+p.Name+"'.";}catch(Exception ex){return RootMessage(ex);}}
  public static string UpdatePresetFromUi(int number){try{var selection=SelectPreset(number);bool changed=UpdatePreset(selection);return changed?"Updated '"+selection.Name+"'.":"'"+selection.Name+"' already matches the current lobby.";}catch(Exception ex){return RootMessage(ex);}}
@@ -137,7 +165,7 @@ public static partial class LobbyPresetRuntime {
   create.Invoke(selectorDropdown,new object[]{"LOBBY PRESET..."});
   selectorPresetNumbers.Clear();
   foreach(var preset in LoadPresets().OrderBy(x=>x.Number)) {
-   create.Invoke(selectorDropdown,new object[]{preset.Name});
+   create.Invoke(selectorDropdown,new object[]{preset.Name+" ["+ClassifyPresetFactions(preset)+"]"});
    selectorPresetNumbers.Add(preset.Number);
   }
   create.Invoke(selectorDropdown,new object[]{"CREATE NEW PRESET..."});
@@ -227,10 +255,14 @@ public static partial class LobbyPresetRuntime {
  }
 
  static List<Preset> LoadPresets() {
-  string path=PresetPath;
-  if(!File.Exists(path)) throw new FileNotFoundException("presets.ini is missing",path);
+  return ReadPresets(PresetPath);
+ }
+ static List<Preset> ReadPresets(string path) {
+  string[] lines;
+  // No file on first use is a valid empty library. Do not create data on read.
+  try { lines=File.ReadAllLines(path); } catch(FileNotFoundException) { return new List<Preset>(); } catch(DirectoryNotFoundException) { return new List<Preset>(); }
   var result=new List<Preset>(); Preset current=null;
-  foreach(string raw in File.ReadAllLines(path)) {
+  foreach(string raw in lines) {
    string line=raw.Trim();
    if(line.Length==0 || line.StartsWith("#") || line.StartsWith(";")) continue;
    if(line.StartsWith("[") && line.EndsWith("]")) {
@@ -242,6 +274,7 @@ public static partial class LobbyPresetRuntime {
    string key=line.Substring(0,eq).Trim(); string value=line.Substring(eq+1).Trim();
    if(key.Equals("Hotkey",StringComparison.OrdinalIgnoreCase)) current.Number=ParseHotkey(value);
    else if(key.Equals("Mode",StringComparison.OrdinalIgnoreCase)) current.Mode=value.Equals("Overhauled",StringComparison.OrdinalIgnoreCase)?"Overhauled":"Vanilla";
+   else if(key.Equals("MatchConfig",StringComparison.OrdinalIgnoreCase))current.Config=ReadPresetConfig(value);
    else if(key.Equals("ClearOtherAI",StringComparison.OrdinalIgnoreCase)) current.ClearOtherAI=ParseBool(value);
    else if(key.Equals("Seat",StringComparison.OrdinalIgnoreCase) || key.Equals("Host",StringComparison.OrdinalIgnoreCase)) {
     var seat=ParseSeat(value); seat.Host=key.Equals("Host",StringComparison.OrdinalIgnoreCase); current.Seats.Add(seat);
@@ -251,7 +284,7 @@ public static partial class LobbyPresetRuntime {
    if(preset.Number<1) throw new InvalidDataException("Preset has no valid identifier");
    if(preset.Seats.Count==0) throw new InvalidDataException("Preset '"+preset.Name+"' has no Seat entries");
    if(preset.Seats.Select(x=>x.Slot).Distinct().Count()!=preset.Seats.Count) throw new InvalidDataException("Preset '"+preset.Name+"' repeats a slot");
-   if(preset.Seats.Any(x=>x.Host && x.AiSpecified)) throw new InvalidDataException("A host seat cannot have an AI override");
+   if(preset.Seats.Any(x=>x.Host && (x.AiSpecified||x.AiColor.HasValue||x.AiSettings!=null))) throw new InvalidDataException("A host seat cannot have an AI override");
   }
   if(result.Select(p=>p.Number).Distinct().Count()!=result.Count) throw new InvalidDataException("Preset identifiers must be unique");
   return result;
@@ -353,7 +386,7 @@ public static partial class LobbyPresetRuntime {
   string faction; if(!values.TryGetValue("Faction",out faction) || faction.Length==0) throw new InvalidDataException("Seat entry is missing Faction");
   if(slot<1 || slot>16 || army<0 || army>127 || team<1 || team>16) throw new InvalidDataException("Seat/Army/Team is outside the supported range");
   var seat=new Seat { Slot=(byte)(slot-1), Army=(sbyte)army, Team=(byte)team, Faction=faction };
-  string mode,mod,key,commander;
+  string mode,mod,key,commander,colorText;int color; if(values.TryGetValue("AIColor",out colorText)){if(!int.TryParse(colorText,System.Globalization.NumberStyles.None,System.Globalization.CultureInfo.InvariantCulture,out color)||color<0||color>=32)throw new InvalidDataException("Invalid AI palette color");seat.AiColor=color;}
   if(values.TryGetValue("Commander",out commander)) seat.Commander=commander;
   ValidateRandomChoice(seat.Faction,seat.Commander);
   if(IsRandomChoice(seat.Faction))seat.Faction="Random";
@@ -365,16 +398,12 @@ public static partial class LobbyPresetRuntime {
    if(!values.TryGetValue("AIMod",out mod) || !values.TryGetValue("AIKey",out key) || !SafeAiToken(mod) || !SafeAiToken(key)) throw new InvalidDataException("AI override requires a valid mod and key");
    seat.AiSpecified=true;seat.AiMod=mod;seat.AiKey=key;
   }
+  string aiSettings;if(values.TryGetValue("AISettings",out aiSettings)){seat.AiSettings=ReadAiSettings(aiSettings);seat.AiSpecified=true;}
   return seat;
  }
  static int RequiredInt(Dictionary<string,string> values,string name) { string s; int n; if(!values.TryGetValue(name,out s)||!int.TryParse(s,out n)) throw new InvalidDataException("Seat entry is missing numeric "+name); return n; }
 
- static bool InLobby() {
-  var t=FindType("EM.UI.InterfaceManager"); var instanceField=t.GetField("Instance",StaticAll); if(instanceField==null) return false;
-  object instance=instanceField.GetValue(null); if(instance==null) return false;
-  var current=t.GetField("currentWindow",InstanceAll); if(current==null) return false;
-  return Convert.ToInt32(current.GetValue(instance))==6;
- }
+ static bool InLobby(){return NativeLobbyWindow.IsLobby(NativeLobbyWindow.Read());}
  static bool IsHost() { return (bool)FindType("EM.Network.LobbyManager").GetMethod("IsCurrentUserHost",StaticAll).Invoke(null,null); }
  static IList Players() {
   var t=FindType("EM.Network.LobbyManager"); var p=t.GetProperty("CurrentState",StaticAll)??t.GetProperty("currentState",StaticAll);
@@ -407,4 +436,5 @@ public static partial class LobbyPresetRuntime {
  }
  static string RootMessage(Exception ex) { while(ex is TargetInvocationException && ex.InnerException!=null) ex=ex.InnerException; return ex.GetType().Name+": "+ex.Message; }
 }
+
 

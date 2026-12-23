@@ -9,7 +9,7 @@ internal static class RestrictionPresentationRules {
  internal const int SideInset=12,TopInset=6,BottomInset=8;
  internal static float InnerWidth(float width){return Math.Max(0,width-SideInset*2);}
  internal static float ClearWidth(float width){return Math.Min(170,InnerWidth(width));}
- internal static bool HideNativeRow(string text){return string.Equals(text,"Back to the mods",StringComparison.OrdinalIgnoreCase)||string.Equals(text,"Clear the list",StringComparison.OrdinalIgnoreCase)||string.Equals(text,"Click a unit, a kind, a faction or a tech level; red is restricted",StringComparison.OrdinalIgnoreCase)||string.Equals(text,"The host's pick; red is restricted",StringComparison.OrdinalIgnoreCase);}
+ internal static bool HideNativeRow(string text,bool standalone=true){return (standalone&&string.Equals(text,"Back to the mods",StringComparison.OrdinalIgnoreCase))||string.Equals(text,"Clear the list",StringComparison.OrdinalIgnoreCase)||string.Equals(text,"Click a unit, a kind, a faction or a tech level; red is restricted",StringComparison.OrdinalIgnoreCase)||string.Equals(text,"The host's pick; red is restricted",StringComparison.OrdinalIgnoreCase);}
  internal static int Columns(float width,int count){return Math.Max(1,Math.Min(count,(int)Math.Floor((Math.Max(0,width)+Gap)/(170+Gap))));}
  internal static float GridHeight(float width,int count){int rows=(count+Columns(width,count)-1)/Columns(width,count);return rows*RowHeight+Math.Max(0,rows-1)*Gap;}
  internal static string CategoryText(string label,bool selected){return selected?"<s>"+label+"</s>":label;}
@@ -73,7 +73,7 @@ internal static class LobbyRestrictionPresentation {
   var old=back.transform.Find("Unit portrait");var raw=old==null?null:old.GetComponent<RawImage>();
   if(isCell&&!string.IsNullOrEmpty(unit)){
    try{
-    string path=UnitRestrictionsUiRules.PortraitPath(unit);var entry=path==null?null:EM.Gamedata.Data.GetFileEntry(path);var asset=entry==null?null:EM.Gamedata.Load.LoadGamedataSprite(entry);var sprite=asset==null?null:asset.GetSprite();
+    var sprite=LobbyRosterNativeData.LoadUnitPortrait(unit);
     if(sprite!=null&&sprite.texture!=null){Rect uv,draw;float box=28;var texture=sprite.texture;
      if(LobbyPortraitGeometry.TryFit(sprite.textureRect,texture.width,texture.height,box,box,out uv,out draw)){
       if(raw==null){var go=new GameObject("Unit portrait",typeof(RectTransform),typeof(RawImage));go.transform.SetParent(back.transform,false);raw=go.GetComponent<RawImage>();}

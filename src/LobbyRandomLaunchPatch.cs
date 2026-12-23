@@ -59,7 +59,7 @@ static class LobbyRandomLaunchPatch {
 }
 
 public static partial class SanctuaryLobbyState {
- static readonly Guid RandomLaunchModApiMvid=new Guid("f3920172-941a-4b70-ae35-68ef791cc8e3");
+ static readonly Guid RandomLaunchModApiMvid=new Guid(LobbyUnitRestrictions.ApiMvid);
 
  // Mod API has already accepted native message 14 and locked its selection by
  // the time the private HandleOnHost prefix reaches this boundary.  Unwind that

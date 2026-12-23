@@ -6,6 +6,15 @@ using System.Linq;
 using UnityEngine;
 
 internal static class LobbyUiGeometry {
+ // Footer-local coordinates. Keep one Leave receiver on the left and reserve
+ // the Mods slot when its native launcher is temporarily hidden by a modal.
+ internal static float[][] NativeFooter(float width){
+  const float left=12, gap=12, h=38, y=10, leave=130, nav=172, ready=133, start=177, end=14;
+  float mods=left+leave+gap, settings=mods+nav+gap;
+  float startX=width-end-start, readyX=startX-gap-ready;
+  return new[]{new[]{left,y,leave,h},new[]{mods,y,nav,h},new[]{settings,y,nav,h},
+   new[]{readyX,y,ready,h},new[]{startX,y,start,h}};
+ }
  // Reference-approved cards; extra aspect-ratio space stays outside the layout.
  internal static float[][] Layout(float width,float height){
   if(width<1671||height<940)throw new ArgumentException("Lobby reference canvas is too small.");
@@ -18,7 +27,7 @@ internal static class LobbyUiGeometry {
  }
  internal static bool DarkLabel(float r,float g,float b){return .2126f*r+.7152f*g+.0722f*b>.55f;}
  static bool Finite(float value){return !float.IsNaN(value)&&!float.IsInfinity(value);}
- internal static bool RetainOutgoing(bool committed,int window,bool nativeActive,bool hasFade,float alpha){return committed&&window==10&&nativeActive&&hasFade&&Finite(alpha)&&alpha>0;}
+ internal static bool RetainOutgoing(bool committed,bool isGameLoading,bool nativeActive,bool hasFade,float alpha){return committed&&isGameLoading&&nativeActive&&hasFade&&Finite(alpha)&&alpha>0;}
  internal static bool ClosingModalAllowsPresentation(bool active,bool knownOpenState,bool isOn,bool rendersAboveOverlay){return active&&knownOpenState&&!isOn&&rendersAboveOverlay;}
  internal static bool OverlayInputAllowed(bool requested,bool nativeAllows,bool closingModal,float alpha){return requested&&nativeAllows&&!closingModal&&Finite(alpha)&&alpha>0;}
  // Bounds are normalized sprite coordinates, with y measured from the bottom.

@@ -195,7 +195,7 @@ public static partial class SanctuaryLobbyState {
   if(pendingChoice!=null&&DateTime.UtcNow>=pendingChoiceDeadline){pendingChoice=null;Chat("The host did not accept that faction/commander choice. The host's current choice is shown; choose again after synchronization.");SendLobby("SendSetReady",false);}
   SendChoiceRequest();
  }
- static void ClearRandomChoices(){lobbyChoices.Clear();randomAiKeys.Clear();choiceAcknowledgements.Clear();randomLaunch.Clear();nextRandomAi=0;ChoiceRevision=0;pendingChoice=null;choiceHostConfirmed=false;choiceSession=choiceHost=default(PlayerID);launchKey=null;nextChoiceSend=pendingChoiceDeadline=DateTime.MinValue;remoteHostNonce=null;snapshotBlockReason=null;}
+ static void ClearRandomChoices(){ResetPeerClientModReportingConsent();lobbyChoices.Clear();randomAiKeys.Clear();choiceAcknowledgements.Clear();randomLaunch.Clear();nextRandomAi=0;ChoiceRevision=0;pendingChoice=null;choiceHostConfirmed=false;choiceSession=choiceHost=default(PlayerID);launchKey=null;nextChoiceSend=pendingChoiceDeadline=DateTime.MinValue;remoteHostNonce=null;snapshotBlockReason=null;}
  static void PrepareSnapshotContext(string hostNonce){
   var roster=AuthoritativeState;if(roster==null)return;
   if(choiceHostConfirmed&&(choiceHost!=roster.hostID||choiceSession!=LobbyManager.currentSessionID||remoteHostNonce!=hostNonce)){

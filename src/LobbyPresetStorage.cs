@@ -14,7 +14,7 @@ public static partial class LobbyPresetRuntime {
  static string FileVersion() {
   using(var hash=SHA256.Create())return BitConverter.ToString(hash.ComputeHash(File.ReadAllBytes(PresetPath))).Replace("-","");
  }
- static bool CanEditPresets() { return !presetWriteBusy && pending==null && !LobbyBulkAi.IsRunning && InLobby() && IsHost() && ApiAllowsEditing(); }
+ static bool CanEditPresets() { return !presetWriteBusy && !IsApplying && !LobbyBulkAi.IsRunning && InLobby() && IsHost() && ApiAllowsEditing(); }
  static void RequireEditable() {
   if(!CanEditPresets())throw new InvalidOperationException("Only the unlocked host lobby can edit presets.");
   if(File.Exists(PresetPath) && (File.GetAttributes(PresetPath)&FileAttributes.ReadOnly)!=0)throw new InvalidOperationException("The preset file is read-only.");
@@ -38,7 +38,7 @@ public static partial class LobbyPresetRuntime {
  }
  static Preset CaptureCurrentLayout() {
   if(!CanEditPresets())throw new InvalidOperationException("Only the unlocked host lobby can capture a preset.");
-  var result=new Preset{Mode=SanctuaryLobbyState.ModeName};var players=Players();
+  var result=new Preset{Mode=SanctuaryLobbyState.ModeName,Config=CapturePresetConfig()};var players=Players();
   if(players==null)throw new InvalidOperationException("The lobby player list is not available yet.");
   for(int i=0;i<players.Count;i++) {
    var p=players[i];if(p==null)continue;
@@ -51,7 +51,7 @@ public static partial class LobbyPresetRuntime {
    if(!SanctuaryLobbyState.TryGetLobbyChoice(p,out faction,out commander)){faction=FactionName(p.GetType().GetField("faction",InstanceAll).GetValue(p));commander=StableCommander(p);}
    ValidateRandomChoice(faction,commander);
    var seat=new Seat{Slot=(byte)i,Army=(sbyte)army,Team=(byte)team,Host=host,Faction=faction,Commander=commander};
-   if(kind==3)CaptureAiChoice(seat);
+   if(kind==3){CaptureAiChoice(seat);seat.AiSettings=CaptureAiSettings(p as EM.Network.Lobby.LobbyPlayer);seat.AiColor=SanctuaryLobbyState.CapturePresetAiColor(army); }
    result.Seats.Add(seat);
   }
   if(result.Seats.Count==0)throw new InvalidOperationException("The lobby has no supported seats to save.");
@@ -60,6 +60,8 @@ public static partial class LobbyPresetRuntime {
  static string SeatLine(Seat s) {
   string line=(s.Host?"Host":"Seat")+"=Slot:"+(s.Slot+1)+",Army:"+s.Army+",Team:"+s.Team+",Faction:"+s.Faction+(string.IsNullOrEmpty(s.Commander)?"":",Commander:"+s.Commander);
   if(s.AiSpecified)line+=s.AiMod==null?",AI:native":",AIMod:"+s.AiMod+",AIKey:"+s.AiKey;
+  if(!s.Host&&s.AiSettings!=null)line+=",AISettings:"+AiSettingsText(s.AiSettings);
+  if(!s.Host&&s.AiColor.HasValue)line+=",AIColor:"+s.AiColor.Value.ToString(System.Globalization.CultureInfo.InvariantCulture);
   return line;
  }
  static string StableCommander(object player) {
@@ -72,7 +74,7 @@ public static partial class LobbyPresetRuntime {
    return matches[0];
  }
  static bool SameLayout(Preset a,Preset b) {
-  return string.Equals(a.Mode,b.Mode,StringComparison.OrdinalIgnoreCase) &&
+  return string.Equals(a.Mode,b.Mode,StringComparison.OrdinalIgnoreCase) && ConfigText(a.Config)==ConfigText(b.Config) &&
    a.Seats.OrderBy(s=>s.Slot).Select(SeatLine).SequenceEqual(b.Seats.OrderBy(s=>s.Slot).Select(SeatLine));
  }
  static bool UpdatePreset(PresetSelection selection) {
@@ -102,6 +104,7 @@ public static partial class LobbyPresetRuntime {
   bool modeUpdated=false;
   changed=Regex.Replace(changed,@"(?im)^[ \t]*Mode[ \t]*=[^\r\n]*(?:\r?\n|$)",m=>{modeUpdated=true;return "Mode="+snapshot.Mode+eol;});
   if(!modeUpdated)changed="Mode="+snapshot.Mode+eol+changed;
+  if(snapshot.Config!=null){changed=Regex.Replace(changed,@"(?im)^[ \t]*MatchConfig[ \t]*=[^\r\n]*(?:\r?\n|$)","");changed="MatchConfig="+ConfigText(snapshot.Config)+eol+changed;}
   return original.Substring(0,start)+changed+original.Substring(end);
  }
  static void WritePresets(List<Preset> presets) {
@@ -128,6 +131,7 @@ public static partial class LobbyPresetRuntime {
    if(text.Length>0&&!text.ToString().EndsWith("\n"))text.Append(eol);
    text.Append(eol).Append('[').Append(p.Name).Append(']').Append(eol);
    text.Append("Hotkey=Ctrl+").Append(p.Number).Append(eol).Append("Mode=").Append(p.Mode).Append(eol).Append("ClearOtherAI=").Append(p.ClearOtherAI.ToString().ToLowerInvariant()).Append(eol);
+   if(p.Config!=null)text.Append("MatchConfig=").Append(ConfigText(p.Config)).Append(eol);
    foreach(var seat in p.Seats)text.Append(SeatLine(seat)).Append(eol);
   }
   return text.ToString();
@@ -135,7 +139,7 @@ public static partial class LobbyPresetRuntime {
  static void CommitPresetText(string text,string expected) {
   RequireEditable();
   if((File.Exists(PresetPath)?FileVersion():null)!=expected)throw new IOException("The preset file changed. Reopen the preset menu.");
-  presetWriteBusy=true;string temp=PresetPath+"."+Guid.NewGuid().ToString("N")+".tmp";
+  Directory.CreateDirectory(Path.GetDirectoryName(PresetPath)); presetWriteBusy=true;string temp=PresetPath+"."+Guid.NewGuid().ToString("N")+".tmp";
   try {
    var original=File.Exists(PresetPath)?File.ReadAllBytes(PresetPath):new byte[0];
    bool bom=original.Length>=3 && original[0]==239 && original[1]==187 && original[2]==191;
@@ -145,4 +149,5 @@ public static partial class LobbyPresetRuntime {
   }finally{presetWriteBusy=false;if(File.Exists(temp))File.Delete(temp);}
  }
 }
+
 

@@ -2,7 +2,7 @@
 -- time: never cache an answer before all selected faction templates are loaded.
 local settings = Import("modoptions/com.sanctuary.overhauled-lobby.lua").Options
 local explicit = settings.units or {}
-Enabled = settings.noLand or settings.noAir or settings.noNaval or settings.noExperimental or next(explicit) ~= nil
+Enabled = settings.noLand or settings.noAir or settings.noNaval or settings.noExperimental or settings.noNukes or next(explicit) ~= nil
 function Denied(id)
     if type(id) ~= "string" then return false end
     if explicit[id] then return true end
@@ -11,6 +11,8 @@ function Denied(id)
         return group and group[id] and true or false
     end
     if settings.noExperimental and has("TECH4") then return true end
+    -- Native game template tag identifies this category independently of tech or movement.
+    if settings.noNukes and has("NUKE") then return true end
     if has("COMMAND") or has("ENGINEER") or not has("MOBILE") then return false end
     if settings.noLand and has("LAND") then return true end
     if settings.noAir and has("AIR") then return true end

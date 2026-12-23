@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.2.021 - 2026-12-23
+
+- Requalified against Playtest 0.0.1.23, Mod API 1.10.1 and Mod Loader 1.5.0.
+- Presets now save match configuration, AI implementation, difficulty, economy/build settings, AI colors, and restrictions. Missing or incomplete configurations show warnings.
+- Redesigned restrictions: quick categories, faction tabs, names and role labels, unit icons, and Confirm/Back/Reset. DYCOM's Uber Engineer groups with DYCOM.
+- Added a separate Systems chat tab, player chat colors and compatibility warnings; improved native lobby and footer layout.
+- Improved mod settings and compatibility refresh; kept client-only mods distinct from required gameplay mods.
+- New distribution ZIP follows the DYCOM 0.10 layout, with batch and manual installation; personal presets and settings are excluded.
+
+Verified against the installed runtime; offline source and installer checks passed. Full multiplayer acceptance remains pending.
+
 ## 1.2.0
 
 Initial public release for Sanctuary: Shattered Sun Playtest 0.0.1.21.1 and

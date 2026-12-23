@@ -15,7 +15,9 @@ public static partial class LobbyPresetRuntime {
  static DateTime nextUpdateAvailability;
  // Mod Manager 0.7 hot-loads UI DLLs from bytes, so Assembly.Location is not
  // a usable filesystem path. Resolve the data file from the game root instead.
- static string PresetPath { get { return Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"SanctuaryMods","SanctuaryOverhauledLobby","presets.ini"); } }
+ // Use the actual game installation's native BepInEx config directory, outside
+ // SanctuaryMods and independent of Mono's process-specific AppData resolution.
+ static string PresetPath { get { return Path.Combine(BepInEx.Paths.ConfigPath,"SanctuaryOverhauledLobby.presets.ini"); } }
  static void CloseEditor() { if(editor!=null) UnityEngine.Object.Destroy(editor); editor=null;updateButton=null;updateSelection=null; }
  static RectTransform Rect(GameObject go,Vector2 anchor,Vector2 size,Vector2 position) {
   var r=go.GetComponent<RectTransform>(); r.anchorMin=r.anchorMax=anchor;r.pivot=new Vector2(.5f,.5f);r.sizeDelta=size;r.anchoredPosition=position;return r;
