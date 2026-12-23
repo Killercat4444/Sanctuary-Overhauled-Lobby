@@ -1,60 +1,96 @@
 # Sanctuary Overhauled Lobby
 
-A compact multiplayer lobby for **Sanctuary: Shattered Sun** with host tools, presets, and an optional Overhauled mode.
+An overhaul of the multiplayer lobby for **Sanctuary: Shattered Sun**, with a compact interface, configurable match presets, mod management, unit restrictions, and host controls.
+
+**Latest version: [v1.2.021](https://github.com/Killercat4444/Sanctuary-Overhauled-Lobby/releases/tag/v1.2.021)** | [Download installer ZIP](https://github.com/Killercat4444/Sanctuary-Overhauled-Lobby/releases/download/v1.2.021/SanctuaryOverhauledLobby-v1.2.021.zip)
+
+![Lobby overview with player slots, faction and commander selection, map preview, chat tabs and match settings](docs/screenshots/lobby-overview.png)
 
 ## Download and install
 
-Download the installer ZIP from [Releases](https://github.com/Killercat4444/Sanctuary-Overhauled-Lobby/releases). Extract it, close Sanctuary, then double-click `installer.bat`. Confirm the Playtest folder and approve the install or update. It preserves presets and settings and uses the Windows PowerShell included with Windows. For manual installation, close the game and merge the ZIP's SanctuaryMods folder into the engine folder beside Sanctuary.exe. See README.txt in the ZIP for safe upgrades and dependency details.
-
-| Requirement | Supported version |
+| Requirement | Supported build |
 | --- | --- |
 | Sanctuary: Shattered Sun Playtest | 0.0.1.23 (Steam build 27277067) |
-| Remmy’s Mod Manager | 0.17.0 |
+| Remmy's Mod Manager | Matching build; install separately |
+| Mod API | 1.10.1 |
+| Mod Loader | 1.5.0 |
 
+1. Download the installer ZIP from [Releases](https://github.com/Killercat4444/Sanctuary-Overhauled-Lobby/releases).
+2. Extract the entire ZIP and close Sanctuary.
+3. Run `installer.bat` and confirm your game folder. The installer backs up replaced files and verifies the installation.
+4. Open Sanctuary and enable the lobby plugin in Remmy's Mod Manager.
+
+**Manual installation:** Merge the extracted `SanctuaryMods` folder into the game engine folder beside `Sanctuary.exe`. Follow the included `README.txt` for upgrading from older versions. Existing personal presets and settings are preserved, and are not included in the download.
 
 ## Features
 
-- **Vanilla mode** includes the compact lobby, presets, and host tools with stock lobby rules.
-- **Overhauled mode** adds independent player colors and expanded commander controls. All players need the matching build to start an Overhauled match.
-- **Host controls** let you move or swap players, assign teams, kick players, and fill open slots with AI or remove AI in bulk.
-- **Lobby presets** save match mods, unit restrictions, AI settings and AI colors; warnings help identify missing mods and incomplete presets. Personal presets are stored locally and never distributed.
-- **Unit restrictions** offer quick categories and faction tabs, individual unit icons and role labels, and draft selections with Confirm, Back and Reset. Enabled restrictions require the synchronized gameplay component.
-- **Chat and compatibility** separate player chat from Systems messages; player names follow lobby colors and compatibility warnings identify missing gameplay mods.
+### Lobby presets
+
+- Save, load, rename, update and delete custom match setups.
+- Save factions (including modded factions), commanders, teams, Auto Teams, enabled match mods and their options, and unit restrictions.
+- Save each AI's personality/implementation, difficulty, unit cap, economy and build multipliers and ramp, expansion/outpost settings, movement layers, and color.
+- Presets are marked **Modded** where applicable. Yellow warning triangles flag missing mods, unavailable AI implementations or settings that older presets did not capture.
+- Hover over a warning icon to see the issue; hover over the preset itself for a detailed summary of its configuration.
+- If a required mod is missing, cancel or continue with the remaining available configuration. Missing faction choices use the supported fallback, and unavailable AI implementations use the native default.
+- If additional match mods are currently enabled, choose which to keep in a scrollable checklist. Unchecked mods are disabled when loading the preset; Check All and Uncheck All are available.
+- Presets are stored locally and are not distributed with the mod.
+
+![Preset dropdown showing Modded labels, yellow warning icons and a tooltip for an older preset](docs/screenshots/preset-warnings.png)
+
+### Match mods and player compatibility
+
+- Integrated Match Mods panel synchronized with Remmy's Mods menu. Hosts can enable or disable gameplay mods and access supported mod settings.
+- Per-mod **automatically enable when hosting a new lobby** preference, defaulting off.
+- Hosts may select gameplay mods even before other players install them. Compatibility messages identify the affected player and missing mod; incompatible required gameplay mods prevent match start until resolved.
+- Refresh button rechecks the selected gameplay mods and player compatibility after a player fixes a problem or rejoins.
+- Separate local client-mod list with individual toggles and settings where supported. Client-only mods are not required on every PC and do not block the match for being absent.
+- Optional, voluntary client-mod reporting to the host is self-reported and unverified. It is not an anti-cheat check.
+
+![Match Mods panel separating synchronized gameplay mods from locally installed mods](docs/screenshots/match-mods.png)
+
+![Per-mod settings with an automatic enable preference and a supported mod-specific option](docs/screenshots/mod-settings.png)
+
+### Unit restrictions
+
+- Quick switches for **No Air, No Land, No Naval and No Nukes** in Match Settings, plus No Experimentals in the full browser.
+- Expanded browser with faction-icon tabs for vanilla and installed modded factions, readable unit type and tier, unit names, icons, search and grouping by unit category.
+- Toggle individual units, whole categories, tiers or factions. DYCOM's Uber Engineer appears with its parent faction.
+- Quick and detailed restrictions stay synchronized. Draft selections are applied only when you press Confirm; Back discards edits and Reset clears the draft restrictions.
+- Open the browser without enabling restrictions. Selecting actual restrictions activates the synchronized gameplay component when applied.
+
+![Quick unit restriction buttons in Match Settings](docs/screenshots/quick-restrictions.png)
+
+![Full unit restriction browser with faction tabs, search, icons, unit roles and Confirm/Back controls](docs/screenshots/unit-restrictions.png)
+
+### Lobby interface, host and personal controls
+
+- Compact player roster with faction and commander icons, map preview, team assignment and ready status.
+- **Vanilla Lobby** mode keeps the personal UI, presets and host tools with stock lobby rules. **Overhauled Lobby** mode adds independent colors and expanded commander controls; all players need the matching build when synchronized features are selected.
+- Host controls to move or swap players, assign teams, kick players, automatically assign teams, and fill or remove AI in bulk. Random faction/commander choices are handled at launch.
+- Personal settings for two favorite colors, preferred faction and preferred commander.
+- Separate **Chat** and **Systems** tabs keep lobby changes and warnings out of player conversation. Player names use their current lobby colors, including earlier messages when colors change; system changes report the relevant differences instead of repeating the complete configuration.
+- Improved native menu integration, footer button placement (Leave on the left), scrolling, loading transitions and lobby interaction.
+
+![Personal settings for favorite colors, faction and commander](docs/screenshots/personal-settings.png)
 
 ## Known limitations
 
-- **Modded maps:** Player-position markers may appear in the wrong places on the map preview. Auto Teams does not work on modded maps.
-- **Player limit:** supports up to eight players. Support for larger lobbies is planned for a future release.
-
-## Screenshots (earlier version)
-
-**Lobby overview** · Player slots, map preview, host controls, and match settings.
-
-![Lobby overview in Vanilla mode, with player slots and The Forge map preview](docs/screenshots/lobby-overview.png)
-
-**Faction selection** · The faction picker sits beside the separate commander column.
-
-![Faction picker showing Random, EDA, Chosen, and Guard next to the commander column](docs/screenshots/faction-selection.png)
-
-| Match settings and lobby presets | Player color picker |
-| --- | --- |
-| ![Match settings and controls for loading, saving, deleting, and renaming presets](docs/screenshots/match-settings-and-presets.png) | ![Player color picker showing named color swatches](docs/screenshots/player-color-picker.png) |
-
-**Unit restrictions** · Category toggles and a list of individual units grouped by faction and tech tier.
-
-![Restricted Units panel with No Air enabled and Tech 1 units listed by faction](docs/screenshots/unit-restrictions.png)
+- Modded maps: player-position markers may appear in the wrong places on the map preview; Auto Teams does not work on modded maps.
+- Supports up to eight players.
+- Some private integrations are tied to the specified game, Mod API and Mod Manager builds. Other builds may disable unsupported features.
+- The current release was verified against the installed game and has passed offline checks; complete multiplayer acceptance is still pending.
+- DYCOM and other mods shown in screenshots are examples, not bundled dependencies.
 
 ## Credits
 
-The Unit Restrictions manager is a modified version of [Remmyboy’s Unit Restrictions mod](https://github.com/Remmyboy/sanctuary-mods).
+The Unit Restrictions manager is a modified version of [Remmyboy's Unit Restrictions mod](https://github.com/Remmyboy/sanctuary-mods).
 
 ## Report an issue
 
 Open an [issue](https://github.com/Killercat4444/Sanctuary-Overhauled-Lobby/issues/new) and include your Sanctuary, Mod Manager, and lobby versions, the lobby mode, and steps to reproduce. Remove personal information from any logs or screenshots before posting.
 
-
 ## Build and contribute
 
-The C# plugin is in [src](src/), and the mod manifest and Lua hooks are in [package](package/SanctuaryOverhauledLobby/). See [CONTRIBUTING.md](CONTRIBUTING.md) for build instructions and [CHANGELOG.md](CHANGELOG.md) for version history.
+The C# plugin is in [src](src/), and the manifest and Lua hooks are in [package](package/SanctuaryOverhauledLobby/). See [CONTRIBUTING.md](CONTRIBUTING.md) for build instructions and [CHANGELOG.md](CHANGELOG.md) for version history.
 
 The mod source is available under the [MIT license](LICENSE). Game and dependency binaries are supplied by your local Playtest installation.
