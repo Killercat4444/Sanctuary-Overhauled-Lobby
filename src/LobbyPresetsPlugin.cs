@@ -2,11 +2,11 @@ using BepInEx;
 using BepInEx.Logging;
 using HarmonyLib;
 
-[BepInPlugin("com.sanctuary.overhauled-lobby", "Sanctuary Overhauled Lobby", "1.2.021")]
+[BepInPlugin("com.sanctuary.overhauled-lobby", "Sanctuary Overhauled Lobby", "1.2.022")]
 public sealed class SanctuaryOverhauledLobbyPlugin : BaseUnityPlugin
 {
     public const string PluginId="com.sanctuary.overhauled-lobby";
-    public const string PluginVersion="1.2.021";
+    public const string PluginVersion="1.2.022";
     internal static ManualLogSource Log;
     Harmony harmony;bool active;
     void Awake() {

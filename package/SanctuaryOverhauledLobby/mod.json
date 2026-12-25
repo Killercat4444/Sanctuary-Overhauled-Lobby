@@ -2,7 +2,7 @@
   "$schema": "https://raw.githubusercontent.com/Remmyboy/sanctuary-mods/main/docs/mod.schema.json",
   "id": "com.sanctuary.overhauled-lobby",
   "name": "Sanctuary Overhauled Lobby",
-  "version": "1.2.021",
+  "version": "1.2.022",
   "author": "Killercat4444",
   "description": "One-folder lobby: always-available personal UI, presets and host tools; optional synchronized Overhauled mode and Unit Restrictions. Kind intentionally omitted for Mod Loader 1.5 / Mod API 1.10 mixed-folder behavior. Local compatibility test build.",
   "gameVersion": "0.0.1.23",

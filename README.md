@@ -2,7 +2,7 @@
 
 An overhaul of the multiplayer lobby for **Sanctuary: Shattered Sun**, with a compact interface, configurable match presets, mod management, unit restrictions, and host controls.
 
-**Latest version: [v1.2.021](https://github.com/Killercat4444/Sanctuary-Overhauled-Lobby/releases/tag/v1.2.021)** | [Download installer ZIP](https://github.com/Killercat4444/Sanctuary-Overhauled-Lobby/releases/download/v1.2.021/SanctuaryOverhauledLobby-v1.2.021.zip)
+**Latest version: [v1.2.022](https://github.com/Killercat4444/Sanctuary-Overhauled-Lobby/releases/tag/v1.2.022)** | [Download installer ZIP](https://github.com/Killercat4444/Sanctuary-Overhauled-Lobby/releases/download/v1.2.022/SanctuaryOverhauledLobby-v1.2.022.zip)
 
 ![Lobby overview with player slots, faction and commander selection, map preview, chat tabs and match settings](docs/screenshots/lobby-overview.png)
 
@@ -11,11 +11,11 @@ An overhaul of the multiplayer lobby for **Sanctuary: Shattered Sun**, with a co
 | Requirement | Supported build |
 | --- | --- |
 | Sanctuary: Shattered Sun Playtest | 0.0.1.23 (Steam build 27277067) |
-| Remmy's Mod Manager | [0.17.1 (Standalone ZIP)](https://github.com/Remmyboy/sanctuary-mods/releases/download/ModManager-0.17.1/ModManager-0.17.1-Standalone.zip) |
-| Mod API | 1.10.1 |
+| Remmy's Mod Manager | [0.18.0 (Standalone ZIP)](https://github.com/Remmyboy/sanctuary-mods/releases/download/ModManager-0.18.0/ModManager-0.18.0-Standalone.zip) |
+| Mod API | 1.11.0 |
 | Mod Loader | 1.5.0 |
 
-The three dependency DLLs in the 0.17.1 Standalone ZIP match the Lobby v1.2.021 qualification environment byte for byte. Remmy's 0.17.1 release lists an earlier Playtest build; the lobby was qualified with these DLLs on Playtest 0.0.1.23. Do not use the 0.18.0 link in the original installer README for this build: 0.18.0 has different dependency DLLs and is not qualified here.
+The three dependency DLLs in the 0.18.0 Standalone ZIP match the Lobby v1.2.022 qualification environment byte for byte. Use this release with Playtest 0.0.1.23 and Remmy 0.18.0. For Remmy 0.17.1, use the previous Lobby v1.2.021 release. Offline compatibility checks passed; live lobby and multiplayer acceptance remain pending.
 
 1. Download the installer ZIP from [Releases](https://github.com/Killercat4444/Sanctuary-Overhauled-Lobby/releases).
 2. Extract the entire ZIP and close Sanctuary.

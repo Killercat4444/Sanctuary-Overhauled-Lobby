@@ -28,7 +28,7 @@ internal static class LobbyModChatDelta {
  internal static void Reset(){previous=null;lastLobby=null;}
  internal static bool TryInstall(Harmony harmony){
   try{
-   string reason;var page=RestrictionTypeResolver.Resolve(AppDomain.CurrentDomain.GetAssemblies(),"SanctuaryHud.ModsPage",LobbyUnitRestrictions.ManagerMvid,t=>true,out reason);
+   string reason;var page=RestrictionTypeResolver.Resolve(AppDomain.CurrentDomain.GetAssemblies(),"SanctuaryHud.ModsPage",LobbyUnitRestrictions.ManagerMvid,LobbyUnitRestrictions.PageActive,out reason);
    if(page==null){return false;}var method=page.GetMethod("AnnounceSelection",BindingFlags.Instance|BindingFlags.NonPublic,null,new[]{typeof(EM.UI.LobbyInterface)},null);
    if(method==null||method.ReturnType!=typeof(void))return false;harmony.Patch(method,prefix:new HarmonyMethod(typeof(LobbyModChatDelta).GetMethod("Announce",BindingFlags.Static|BindingFlags.NonPublic)));return true;
   }catch(Exception ex){SanctuaryLobbyState.Warn("Condensed lobby announcements unavailable: "+ex.GetBaseException().Message);return false;}

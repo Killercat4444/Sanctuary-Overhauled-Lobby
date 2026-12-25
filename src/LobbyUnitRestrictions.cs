@@ -36,8 +36,8 @@ internal static class RestrictionTypeResolver {
 internal static class LobbyUnitRestrictions {
  internal const string ModId="com.sanctuary.overhauled-lobby";
  const string LegacyModId="sanctuarymods.unitrestrictions";
- internal const string ManagerMvid="ad5894a6-ae10-4bd4-a200-a344bf095125";
- internal const string ApiMvid="e250145c-29a0-47c2-a80f-03cc58fc7174";
+ internal const string ManagerMvid="4914e1ee-6c5f-4549-b609-00c04b6eae49";
+ internal const string ApiMvid="d4003e33-4909-4e8a-b58a-35eeb9aad576";
  const BindingFlags All=BindingFlags.Public|BindingFlags.NonPublic|BindingFlags.Instance|BindingFlags.Static;
  static readonly string[] keys={"noLand","noAir","noNaval","noExperimental","noNukes"};
  static readonly string[] labels={"No Land","No Air","No Naval","No Experimentals","No Nukes"};
@@ -132,7 +132,7 @@ internal static string Summary {get{try{var parts=new List<string>();for(int i=0
    failure="Unit Restrictions integration is unavailable: "+detail;reason=failure;return false;
   }
  }
- static bool PageActive(Type type){var field=type.GetField("_current",All);if(field==null)return true;var current=field.GetValue(null);if(current==null)return false;var unity=current as UnityEngine.Object;return ReferenceEquals(unity,null)||unity!=null;}
+ internal static bool PageActive(Type type){var field=type.GetField("_current",All);if(field==null)return true;var current=field.GetValue(null);if(current==null)return false;var unity=current as UnityEngine.Object;return ReferenceEquals(unity,null)||unity!=null;}
  internal static bool IsSelected {get{try{string reason;return Ready(out reason)&&Selected()!=null;}catch{return false;}}}
  internal static bool CanEnable {get{string reason;return Ready(out reason)&&SanctuaryLobbyState.IsHost&&Editable()&&LobbyMergedOptions.BlockReason()==null;}}
  internal static bool Enable(out string reason){

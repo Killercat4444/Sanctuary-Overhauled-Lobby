@@ -8,7 +8,7 @@ using Sanctuary.ModApi;
 // It rebuilds the local overlay, increments revision, broadcasts ModSet, and
 // invalidates status. Clients evaluate the new revision and report again.
 internal static class MatchModCompatibilityRefresh {
- const string ApiMvid="e250145c-29a0-47c2-a80f-03cc58fc7174";
+ const string ApiMvid="d4003e33-4909-4e8a-b58a-35eeb9aad576";
  static DateTime nextAllowed;
  static readonly MethodInfo hostApply=Resolve(typeof(Lobby),typeof(Lobby).Module.ModuleVersionId.ToString());
  internal static MethodInfo Resolve(Type type,string mvid){

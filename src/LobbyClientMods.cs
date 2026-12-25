@@ -14,7 +14,7 @@ internal static class LobbyClientMods {
   internal bool Enabled,CanToggle,Known;
  }
  const string ManagerGuid="com.sanctuarydb.modmanager",LobbyGuid="com.sanctuary.overhauled-lobby",LoaderGuid="com.sanctuarydb.modloader",ApiGuid="com.sanctuarydb.modapi";
- const string ManagerMvid="ad5894a6-ae10-4bd4-a200-a344bf095125";
+ const string ManagerMvid="4914e1ee-6c5f-4549-b609-00c04b6eae49";
  const BindingFlags All=BindingFlags.Public|BindingFlags.NonPublic|BindingFlags.Instance|BindingFlags.Static;
  sealed class Native {
   internal object Owner;internal IEnumerable Plugins;internal MethodInfo SetEnabled;internal int Version;

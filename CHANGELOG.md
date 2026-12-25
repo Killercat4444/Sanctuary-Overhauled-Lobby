@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.2.022 - 2026-12-25
+
+- Updated compatibility for Remmy Mod Manager 0.18.0 and Mod API 1.11.0 (Mod Loader 1.5.0), on Playtest 0.0.1.23.
+- Restored compatibility with updated lobby and mods interfaces; select only the active Mods page during hot reload and preserve native launch validation.
+- Presets and personal settings are preserved on upgrade.
+
+Offline compilation, managed member resolution, and launch, revision, client-toggle and integrated restriction checks passed. Two historical restriction fixture assertions remain unresolved; full in-game and multiplayer acceptance is pending.
+
 ## 1.2.021 - 2026-12-23
 
 - Requalified against Playtest 0.0.1.23, Mod API 1.10.1 and Mod Loader 1.5.0.
