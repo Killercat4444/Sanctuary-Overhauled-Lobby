@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.2.023 - 2026-12-25
+
+- Corrected Random faction/commander match-start failure by freezing the validated roster through native launch, preserving concealment and explicit choices.
+- Still requires Remmy 0.18.0 and Mod API 1.11.0.
+- Offline checks: 19,972 managed references, 64 launch contracts and 77 Random rules/cache tests passed. Live multiplayer verification pending.
+
 ## 1.2.022 - 2026-12-25
 
 - Updated compatibility for Remmy Mod Manager 0.18.0 and Mod API 1.11.0 (Mod Loader 1.5.0), on Playtest 0.0.1.23.

@@ -10,7 +10,14 @@ static class OverhaulUiDataPatch {
 
 [HarmonyPatch(typeof(EM.Network.LobbyManager),"HandleOnHost")]
 static class OverhaulHostMessagePatch {
- static bool Prefix(EM.Network.PlayerID __0,NativeArray<byte> __1){return SanctuaryLobbyState.OnHostMessage(__0,__1);}
+ static bool Prefix(EM.Network.PlayerID __0,NativeArray<byte> __1,out bool __state){
+  __state=__1.Length>0&&__1[0]==14;
+  return SanctuaryLobbyState.OnHostMessage(__0,__1);
+ }
+ static System.Exception Finalizer(System.Exception __exception,bool __state){
+  if(__state)SanctuaryLobbyState.EndPreparedRandomLaunch();
+  return __exception;
+ }
 }
 
 [HarmonyPatch(typeof(EM.Network.LobbyManager),"HandleOnClient")]

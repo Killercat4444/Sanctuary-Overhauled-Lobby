@@ -69,6 +69,7 @@ public static partial class SanctuaryLobbyState {
   if(!IsHost)return false;
   var roster=AuthoritativeState;
   if(roster==null||LobbyManager.currentSessionID==PlayerID.None||sender!=roster.hostID)return false;
+  EndPreparedRandomLaunch();
   Exception failure=null;
   try{if(length==1&&PrepareRandomLaunch(sender))return true;}catch(Exception ex){failure=ex;}
   launchKey=null;

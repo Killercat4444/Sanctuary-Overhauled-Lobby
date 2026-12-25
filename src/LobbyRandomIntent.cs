@@ -79,6 +79,13 @@ public static partial class SanctuaryLobbyState {
  static readonly Dictionary<object,string> randomAiKeys=new Dictionary<object,string>(ReferenceComparer.Instance);
  static readonly Dictionary<ulong,int> choiceAcknowledgements=new Dictionary<ulong,int>();
  static readonly RandomLaunchCache randomLaunch=new RandomLaunchCache();
+ static Dictionary<string,int> preparedLaunch;
+ internal static void EndPreparedRandomLaunch(){preparedLaunch=null;launchKey=null;}
+ internal static string LaunchPlayerKey(LobbyPlayer p){
+  if(p.type==EM.Core.PlayerType.AI)return "A-slot:"+p.armyID.ToString(CultureInfo.InvariantCulture);
+  if(p.type==EM.Core.PlayerType.Player)return HumanChoiceKey(Id(p));
+  return null;
+ }
  static long nextRandomAi;internal static int ChoiceRevision;
  static OverhaulChoice pendingChoice;static bool choiceHostConfirmed;static PlayerID choiceSession,choiceHost;
  static DateTime nextChoiceSend,pendingChoiceDeadline;static string launchKey;
@@ -231,12 +238,34 @@ public static partial class SanctuaryLobbyState {
   var rosterPlayers=roster.GetPlayers(true,true).Where(p=>(p.type==EM.Core.PlayerType.Player||p.type==EM.Core.PlayerType.AI)&&p.armyID>0).ToArray();
   if(intents.Length!=rosterPlayers.Length||rosterPlayers.Any(p=>!intents.Any(c=>c.owner==AuthoritativeChoiceKey(p)&&c.army==p.armyID&&c.value==(int)p.faction))){Chat("Random launch refused: roster and intent snapshot differ.");return false;}
   string key=LobbyManager.currentSessionID+"/"+roster.hostID+"/"+Mode+"/"+roster.mapPath+"/"+ChoiceRevision+"/"+RandomChoiceRules.Fingerprint(intents)+"/"+string.Join(";",catalog.OrderBy(c=>c.Identity,StringComparer.Ordinal).Select(c=>c.Identity+"="+c.Value).ToArray());
-  if(!randomLaunch.Resolve(key,intents,catalog,SecureDraw,out error)){Chat(error);return false;}launchKey=key;return true;
+  if(roster.GetPlayers(true,true).Any(p=>(p.type==EM.Core.PlayerType.Player||p.type==EM.Core.PlayerType.AI)&&p.armyID==0)){Chat("Assign all players a map slot before starting.");return false;}
+  if(!randomLaunch.Resolve(key,intents,catalog,SecureDraw,out error)){Chat(error);return false;}
+  // Freeze every occupied player's validated result before CreateHost. The
+  // native payload is built from CurrentState (which may be a client-side copy).
+  var frozen=new Dictionary<string,int>(StringComparer.Ordinal);
+  foreach(var p in rosterPlayers){
+   int value;string stable=LaunchPlayerKey(p);
+   if(stable==null||frozen.ContainsKey(stable)||!randomLaunch.TryGet(AuthoritativeChoiceKey(p),out value)||!catalog.Any(c=>c.Value==value)){
+    Chat("Random launch refused: incomplete resolved roster.");return false;
+   }
+   frozen.Add(stable,value);
+  }
+  var native=LobbyManager.CurrentState;
+  if(native==null){Chat("Random launch refused: native roster unavailable.");return false;}
+  var nativePlayers=native.GetPlayers(true,true).Where(p=>p.type==EM.Core.PlayerType.Player||p.type==EM.Core.PlayerType.AI).ToArray();
+  if(nativePlayers.Length!=rosterPlayers.Length||nativePlayers.Any(p=>!rosterPlayers.Any(a=>LaunchPlayerKey(a)==LaunchPlayerKey(p)&&a.armyID==p.armyID&&a.faction.Equals(p.faction)))){
+   Chat("Random launch refused: native roster is not synchronized. Try Start again.");return false;
+  }
+  preparedLaunch=frozen;launchKey=key;return true;
  }
  internal static Faction LaunchFactionFor(LobbyPlayer player){
   if(player==null)throw new InvalidOperationException("Launch player is unavailable.");
+  string stable=LaunchPlayerKey(player);if(stable==null)return player.faction;
+  int value;
+  // No dynamic lobby/compatibility checks after native launch changes state.
+  // Only the authenticated preflight may publish a frozen payload.
+  if(preparedLaunch!=null&&preparedLaunch.TryGetValue(stable,out value))return (Faction)value;
   var intent=StoredChoice(player);if(!RandomChoiceRules.IsRandom(intent))return player.faction;
-  int value;if(!PrivateContracts||!IsHost||launchKey==null||!randomLaunch.TryGet(intent.owner,out value)||!Choices().Any(c=>c.Value==value))throw new InvalidOperationException("Random launch was not prepared; refusing an unverified faction.");
-  return (Faction)value;
+  throw new InvalidOperationException("Random launch was not prepared; refusing an unverified faction.");
  }
 }

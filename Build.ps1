@@ -36,7 +36,7 @@ $emit.Diagnostics|Where-Object{$_.Severity -eq 'Error'}|ForEach-Object{Write-Err
 if(-not $emit.Success){throw 'Compile failed.'}
 Copy-Item -LiteralPath $pending -Destination $dll -Force
 $payload=Join-Path $root 'package\SanctuaryOverhauledLobby';Copy-Item -LiteralPath $dll -Destination (Join-Path $payload 'SanctuaryOverhauledLobby.dll') -Force
-[ordered]@{builtUtc=(Get-Date).ToUniversalTime().ToString('o');version='1.2.022';dll=$dll;sha256=(Get-FileHash -LiteralPath $dll -Algorithm SHA256).Hash.ToLowerInvariant();sourceFiles=@($sourceFiles|ForEach-Object{[ordered]@{name=$_.Name;sha256=(Get-FileHash -LiteralPath $_.FullName).Hash.ToLowerInvariant()}})}|ConvertTo-Json -Depth 4|Set-Content -LiteralPath (Join-Path $build 'build-receipt.json') -Encoding utf8
+[ordered]@{builtUtc=(Get-Date).ToUniversalTime().ToString('o');version='1.2.023';dll=$dll;sha256=(Get-FileHash -LiteralPath $dll -Algorithm SHA256).Hash.ToLowerInvariant();sourceFiles=@($sourceFiles|ForEach-Object{[ordered]@{name=$_.Name;sha256=(Get-FileHash -LiteralPath $_.FullName).Hash.ToLowerInvariant()}})}|ConvertTo-Json -Depth 4|Set-Content -LiteralPath (Join-Path $build 'build-receipt.json') -Encoding utf8
 Get-Content -Raw -LiteralPath (Join-Path $build 'build-receipt.json')
 
 
