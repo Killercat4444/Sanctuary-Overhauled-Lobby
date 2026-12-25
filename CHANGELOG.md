@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.2.024 - 2026-12-25
+
+- Fixed spawn parsing on systems with a decimal comma. Valid maps now supply coordinates for the lobby's player-colour markers and Auto Teams.
+- Tested The Forge offline under eight regional settings. All eight spawns loaded and all three team policies returned the same assignments across regions. Live multiplayer verification is pending.
+
 ## 1.2.023 - 2026-12-25
 
 - Corrected Random faction/commander match-start failure by freezing the validated roster through native launch, preserving concealment and explicit choices.

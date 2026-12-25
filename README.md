@@ -2,7 +2,7 @@
 
 An overhaul of the multiplayer lobby for **Sanctuary: Shattered Sun**, with a compact interface, configurable match presets, mod management, unit restrictions, and host controls.
 
-**Latest version: [v1.2.023](https://github.com/Killercat4444/Sanctuary-Overhauled-Lobby/releases/tag/v1.2.023)** | [Download installer ZIP](https://github.com/Killercat4444/Sanctuary-Overhauled-Lobby/releases/download/v1.2.023/SanctuaryOverhauledLobby-v1.2.023.zip)
+**Latest version: [v1.2.024](https://github.com/Killercat4444/Sanctuary-Overhauled-Lobby/releases/tag/v1.2.024)** | [Download installer ZIP](https://github.com/Killercat4444/Sanctuary-Overhauled-Lobby/releases/download/v1.2.024/SanctuaryOverhauledLobby-v1.2.024.zip)
 
 ![Lobby overview with player slots, faction and commander selection, map preview, chat tabs and match settings](docs/screenshots/lobby-overview.png)
 
@@ -15,7 +15,7 @@ An overhaul of the multiplayer lobby for **Sanctuary: Shattered Sun**, with a co
 | Mod API | 1.11.0 |
 | Mod Loader | 1.5.0 |
 
-The three dependency DLLs in the 0.18.0 Standalone ZIP match the Lobby v1.2.023 qualification environment byte for byte. Use this release with Playtest 0.0.1.23 and Remmy 0.18.0. For Remmy 0.17.1, use the previous Lobby v1.2.021 release. Offline compatibility checks passed; live lobby and multiplayer acceptance remain pending.
+The three dependency DLLs in the 0.18.0 Standalone ZIP match the Lobby v1.2.024 qualification environment byte for byte. Use this release with Playtest 0.0.1.23 and Remmy 0.18.0. For Remmy 0.17.1, use the previous Lobby v1.2.021 release. Offline compatibility checks passed; live lobby and multiplayer acceptance remain pending.
 
 1. Download the installer ZIP from [Releases](https://github.com/Killercat4444/Sanctuary-Overhauled-Lobby/releases).
 2. Extract the entire ZIP and close Sanctuary.
@@ -23,6 +23,12 @@ The three dependency DLLs in the 0.18.0 Standalone ZIP match the Lobby v1.2.023 
 4. Open Sanctuary and enable the lobby plugin in Remmy's Mod Manager.
 
 **Manual installation:** Merge the extracted `SanctuaryMods` folder into the game engine folder beside `Sanctuary.exe`. Follow the included `README.txt` for upgrading from older versions. Existing personal presets and settings are preserved, and are not included in the download.
+
+### Spawn markers and Auto Teams
+
+Lobby v1.2.024 reads map coordinates consistently across regional settings. If you saw “Spawn locations unavailable” on The Forge, install this update and keep your usual Windows language and number format.
+
+The host can select **Overhauled** in Match Settings to enable synchronized gameplay features. In **Vanilla Lobby**, the gameplay checkbox clears automatically when no unit restrictions require it. The personal lobby interface stays active.
 
 ## Features
 

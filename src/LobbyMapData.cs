@@ -43,7 +43,7 @@ internal sealed class LobbyMapData {
   if(r.Spawns.Count==0||r.Spawns.GroupBy(s=>s.Army).Any(g=>g.Count()!=1))throw new InvalidDataException("Map has missing or duplicate spawn IDs.");
   return r;
  }
- static float Number(JToken token,float fallback){float value;return token!=null&&float.TryParse(token.ToString(),NumberStyles.Float,CultureInfo.InvariantCulture,out value)&&!float.IsInfinity(value)&&!float.IsNaN(value)?value:fallback;}
+ static float Number(JToken token,float fallback){float value;return token is JValue scalar&&float.TryParse(Convert.ToString(scalar.Value,CultureInfo.InvariantCulture),NumberStyles.Float,CultureInfo.InvariantCulture,out value)&&!float.IsInfinity(value)&&!float.IsNaN(value)?value:fallback;}
  internal bool Teams(SanctuaryTeamPolicy policy,out Dictionary<int,int> result){
   result=new Dictionary<int,int>();if(Error!=null||Spawns.Count<2)return false;
   float mid=policy==SanctuaryTeamPolicy.LeftVsRight?(Spawns.Min(s=>s.X)+Spawns.Max(s=>s.X))/2:(Spawns.Min(s=>s.Z)+Spawns.Max(s=>s.Z))/2;
