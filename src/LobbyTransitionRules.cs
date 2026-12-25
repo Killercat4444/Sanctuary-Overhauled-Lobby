@@ -61,11 +61,10 @@ public static partial class SanctuaryLobbyState {
   if(changed){Revision++;BroadcastState();BroadcastSnapshot();}
   return true;
  }
- static bool HandleNativeTypeChange(PlayerID sender,Unity.Collections.NativeArray<byte> data){
-  // Exact native contract: one byte type 4, followed by one byte PlayerType.
-  // Guarded by the installed Trebuchet/Mod API identities before this is called.
-  if(data.Length!=2||data[1]!=1&&data[1]!=2)return false;
-  ApplyHumanType(sender,(PlayerType)data[1]);return false;
+ static bool HandleNativeTypeChange(PlayerID sender,Unity.Collections.NativeArray<byte> data,int offset){
+  byte requested;
+  if(!ReadLobbyByte(data,ref offset,out requested)||offset!=data.Length||requested!=1&&requested!=2)return false;
+  ApplyHumanType(sender,(PlayerType)requested);return false;
  }
  static void TrackTypeRequest(){
   if(pendingType<0)return;var player=LocalPlayer();

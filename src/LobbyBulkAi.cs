@@ -24,7 +24,7 @@ internal sealed class BulkAiBatch {
  internal bool IsAdding(int army){return IsRunning&&filling&&waiting==army&&army>0;}
  readonly Queue<int> plan=new Queue<int>();
  BulkAiSnapshot baseline;
- bool filling;
+ bool filling,editing;
  bool acknowledging;
  object waitingActor;
  int waiting, completed, total;
@@ -35,20 +35,20 @@ internal sealed class BulkAiBatch {
   int room=Math.Max(0,s.Room);
   for(int i=1;i<=s.Capacity;i++)if(s.Types[i]==(fill?0:3)&&s.ClientTypes[i]==s.Types[i]&&(!fill||room-- >0))yield return i;
  }
- internal bool Start(BulkAiSnapshot s,bool fill,DateTime now){
+ internal bool Start(BulkAiSnapshot s,bool fill,DateTime now,bool edit=false){
   if(IsRunning)return false;
   if(!Valid(s)){Status="AI changes require an editable host lobby.";return false;}
   // Start only from a converged roster; never treat a stale client as an ack.
   if(!s.Types.SequenceEqual(s.ClientTypes)){Status="Wait for the lobby roster to synchronize.";return false;}
   plan.Clear();foreach(int slot in Targets(s,fill))plan.Enqueue(slot);
   if(plan.Count==0){Status=fill?"No open playable slots are available.":"There are no AI players to remove.";return false;}
-  baseline=s;filling=fill;waiting=completed=0;waitingActor=null;total=plan.Count;
-  end=now.AddSeconds(60);IsRunning=true;Status=fill?"Filling open slots with AI...":"Removing AI players...";return true;
+  baseline=s;filling=fill;editing=edit;waiting=completed=0;waitingActor=null;total=plan.Count;
+  end=now.AddSeconds(60);IsRunning=true;Status=editing?"Updating AI settings...":fill?"Filling open slots with AI...":"Removing AI players...";return true;
  }
  internal void Reset(){IsRunning=false;waiting=0;waitingActor=null;baseline=null;plan.Clear();Status=null;}
  internal void Stop(string reason){IsRunning=false;waiting=0;waitingActor=null;baseline=null;plan.Clear();Status=reason;}
  bool SameContext(BulkAiSnapshot s){return Valid(s)&&ReferenceEquals(s.Session,baseline.Session)&&s.SessionId==baseline.SessionId&&s.Host==baseline.Host&&s.Local==baseline.Local&&s.Capacity==baseline.Capacity&&s.Map==baseline.Map&&s.Humans==baseline.Humans;}
- internal void Tick(BulkAiSnapshot s,DateTime now,Action<bool,byte> send,Func<int,object,bool> added=null){
+ internal void Tick(BulkAiSnapshot s,DateTime now,Action<bool,byte> send,Func<int,object,bool> added=null,Func<int,object,bool?> configure=null){
   if(!IsRunning||acknowledging)return;
   if(!SameContext(s)){Stop("AI batch stopped: lobby authority, roster, map, or editability changed.");return;}
   if(now>=end){Stop("AI batch timed out; no requests were retried.");return;}
@@ -59,18 +59,32 @@ internal sealed class BulkAiBatch {
    else if(t!=0&&(t!=3||!ReferenceEquals(s.Actors[waiting],baseline.Actors[waiting]))){Stop("AI batch stopped: the AI occupant changed.");return;}
    if(filling&&waitingActor!=null&&(t!=3||!ReferenceEquals(waitingActor,s.Actors[waiting]))){Stop("AI batch stopped: the newly added AI occupant changed.");return;}
    if(filling&&t==3&&waitingActor==null)waitingActor=s.Actors[waiting];
-   int expected=filling?3:0;
+   if(editing&&t!=3){Stop("AI settings stopped: slot changed.");return;}
+   int expected=filling||editing?3:0;
    if(t!=expected||s.ClientTypes[waiting]!=expected){if(now>=acknowledgementEnd)Stop("AI batch timed out waiting for the native roster; no requests were retried.");return;}
+   if(editing||filling&&configure!=null){
+    bool? result=false;
+    acknowledging=true;
+    try{if(configure!=null)result=configure(waiting,s.Actors[waiting]);}
+    catch{result=false;}finally{acknowledging=false;}
+    if(!IsRunning)return;
+    if(result!=true){
+     if(result==false||now>=acknowledgementEnd)
+      Stop("AI settings failed at slot "+waiting+" ("+completed+"/"+total+" complete).");
+     return;
+    }
+   }
    // Only the newly acknowledged authoritative actor receives Random intent.
    // A failed intent write must not advance or issue another native add.
    if(filling&&added!=null){acknowledging=true;try{if(s.Actors[waiting]==null||!added(waiting,s.Actors[waiting])){Stop("AI batch stopped: Random choices could not be synchronized.");return;}}catch{Stop("AI batch stopped: Random choices could not be synchronized.");return;}finally{acknowledging=false;}if(!IsRunning)return;}
    completed++;baseline=s;waiting=0;
   }
-  if(plan.Count==0){Stop((filling?"Added ":"Removed ")+completed+" AI player"+(completed==1?".":"s."));return;}
+  if(plan.Count==0){Stop((editing?"Updated ":filling?"Added ":"Removed ")+completed+" AI player"+(completed==1?".":"s."));return;}
   int next=plan.Peek();
   if(s.Types[next]!=(filling?0:3)||s.ClientTypes[next]!=s.Types[next]||(filling&&s.Room<1)){Stop("AI batch stopped: the next slot is unavailable.");return;}
   plan.Dequeue();waiting=next;waitingActor=null;acknowledgementEnd=now.AddSeconds(5);
-  Status=(filling?"Adding AI ":"Removing AI ")+(completed+1)+" of "+total+"...";
+  Status=(editing?"Updating AI ":filling?"Adding AI ":"Removing AI ")+(completed+1)+" of "+total+"...";
+  if(editing)return; // Never add/remove occupants during a settings edit.
   // Set waiting before invoking transport: reentrant UI events cannot resend.
   try{send(filling,(byte)next);}catch{Stop("AI batch stopped: the native request failed; it was not retried.");}
  }
@@ -86,10 +100,68 @@ internal static class LobbyBulkAi {
  internal static string Status {get{return batch.Status;}}
  internal static bool CanFill {get{return batch.CanStart(Capture(),true);}}
  internal static bool CanRemove {get{return batch.CanStart(Capture(),false);}}
- internal static bool StartFill(){return batch.Start(Capture(),true,DateTime.UtcNow);}
+ internal static string FillPersonality {get;private set;}
+ static Action<LobbyAISettings> editSettings;
+ static LobbyAISettings pending;
+ internal static bool ChoosePersonality(string name){
+  if(IsRunning||!SanctuaryLobbyState.IsHost||!SanctuaryLobbyState.CanEdit||LobbyManager.isLocked||LobbyPresetRuntime.IsApplying)return false;
+  if(name!=null&&!LobbyRosterNativeData.AiNames().Contains(name))return false;
+  FillPersonality=name;return true;
+ }
+ internal static bool StartFill(){
+  if(IsRunning)return false;
+  string name=FillPersonality;
+  if(name!=null&&!LobbyRosterNativeData.AiNames().Contains(name)){batch.Stop("Choose an available AI personality.");return false;}
+  if(!batch.Start(Capture(),true,DateTime.UtcNow))return false;
+  pending=null;editSettings=null;
+  if(name!=null)editSettings=a=>a.modName=name;
+  return true;
+ }
+ internal static BulkAiSnapshot BeginEdit(){
+  var s=Capture();return batch.CanStart(s,false)?s:null;
+ }
+ internal static bool StartEdit(BulkAiSnapshot opened,Action<LobbyAISettings> changes){
+  if(IsRunning||opened==null||changes==null)return false;
+  var s=Capture();
+  if(!batch.CanStart(s,false)||s.SessionId!=opened.SessionId||!ReferenceEquals(s.Session,opened.Session)||
+    s.Map!=opened.Map||s.Humans!=opened.Humans||!s.Types.SequenceEqual(opened.Types)||
+    s.Actors.Where((a,i)=>!ReferenceEquals(a,opened.Actors[i])).Any())return false;
+  var names=LobbyRosterNativeData.AiNames();
+  for(int i=1;i<=s.Capacity;i++)if(s.Types[i]==3){
+   var ai=s.Actors[i] as LobbyPlayer;
+   if(ai==null||ai.aiSettings==null)return false;
+   var test=ai.aiSettings.Copy();changes(test);
+   if(!test.IsValid()||!names.Contains(test.modName))return false;
+  }
+  if(!batch.Start(s,false,DateTime.UtcNow,true))return false;
+  pending=null;editSettings=changes;return true;
+ }
+ // SetAISettings only queues a synchronized request. Wait for both roster
+ // copies to reflect it before issuing the next one. Never resend on delay.
+ static bool? Configure(int slot,object actor){
+  var host=actor as LobbyPlayer;
+  var client=LobbyManager.CurrentState.GetPlayerAtSlot(slot);
+  if(host==null||host.armyID!=slot||host.type!=PlayerType.AI||client==null||client.type!=PlayerType.AI)return false;
+  if(host.aiSettings==null||client.aiSettings==null)return null;
+  if(pending==null){
+   if(!LobbyPresetRuntime.SameNativeAiSettings(host.aiSettings,client.aiSettings))return null;
+   var target=host.aiSettings.Copy();editSettings(target);
+   if(LobbyPresetRuntime.SameNativeAiSettings(host.aiSettings,target))return true;
+   pending=target;
+   if(!LobbyManager.SetAISettings((byte)slot,target))return false;
+   return null;
+  }
+  if(!LobbyPresetRuntime.SameNativeAiSettings(host.aiSettings,pending)||!LobbyPresetRuntime.SameNativeAiSettings(client.aiSettings,pending))return null;
+  pending=null;return true;
+ }
  internal static bool StartRemove(){return batch.Start(Capture(),false,DateTime.UtcNow);}
- internal static void Reset(){batch.Reset();}
- internal static void Tick(){if(batch.IsRunning)batch.Tick(Capture(),DateTime.UtcNow,Send,SanctuaryLobbyState.SetAddedAiRandom);}
+ internal static void Reset(){batch.Reset();pending=null;editSettings=null;FillPersonality=null;}
+ internal static void Tick(){
+  if(!batch.IsRunning)return;
+  batch.Tick(Capture(),DateTime.UtcNow,Send,SanctuaryLobbyState.SetAddedAiRandom,
+    editSettings==null?null:(Func<int,object,bool?>)Configure);
+  if(!batch.IsRunning){pending=null;editSettings=null;}
+ }
  static void Send(bool add,byte slot){
   // Always use the game's synchronized request path; CreateDefault is owned by
   // native HandleOnHost(AddAI). Never construct or locally insert an AI.

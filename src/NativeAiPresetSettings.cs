@@ -36,7 +36,7 @@ public static partial class LobbyPresetRuntime {
   if(!names.Contains(a.modName))a.modName=LobbyAISettings.CreateDefault().modName;
   return a;
  }
- static bool SameNativeAiSettings(LobbyAISettings a,LobbyAISettings b){
+ internal static bool SameNativeAiSettings(LobbyAISettings a,LobbyAISettings b){
   return a!=null&&b!=null&&a.maximumUnitCount==b.maximumUnitCount&&a.multiplierEnabled==b.multiplierEnabled&&a.incomeAndBuildMultiplier==b.incomeAndBuildMultiplier&&a.multiplierChangeOverTimeEnabled==b.multiplierChangeOverTimeEnabled&&a.multiplierChangeStartMinute==b.multiplierChangeStartMinute&&a.multiplierChangePerMinute==b.multiplierChangePerMinute&&a.modName==b.modName&&a.difficulty==b.difficulty&&a.expansionCount==b.expansionCount&&a.outpostCount==b.outpostCount&&a.landEnabled==b.landEnabled&&a.airEnabled==b.airEnabled&&a.waterEnabled==b.waterEnabled;
  }
 }

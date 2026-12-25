@@ -208,10 +208,21 @@ public static partial class SanctuaryLobbyState {
  static void SendClientUpdate(){try{if(!hostCapabilityAcknowledged){protocolSend.Invoke(null,new object[]{HelloType,new OverhaulHello{nonce=connectionNonce,build=BuildIdentity,version=SanctuaryOverhauledLobbyPlugin.PluginVersion,protocol=ProtocolVersion,palette=PaletteIdentity}});return;}if(Mode!=SanctuaryLobbyMode.Overhauled)return;var p=LocalPlayer();if(p==null||PlayerType(p)!=1)return;ulong id=Id(p);var e=BuildPreference(id,Convert.ToString(p.GetType().GetField("name",InstanceAll).GetValue(p)));OverhaulEntry current;if(entries.TryGetValue(id,out current)&&SanctuaryProtocolRules.SameEntry(current,e))return;string fingerprint=e.player+"\n"+e.color.ToString(CultureInfo.InvariantCulture)+"\n"+e.commander;if(fingerprint==lastSentPreference&&lastSentPreferenceRevision==Revision)return;protocolSend.Invoke(null,new object[]{RequestType,new OverhaulRequest{nonce=connectionNonce,player=e.player,color=e.color,commander=e.commander,revision=Revision}});lastSentPreference=fingerprint;lastSentPreferenceRevision=Revision;}catch(Exception ex){Warn("Overhaul client update failed: "+Root(ex));}}
  static bool Peek(NativeArray<byte> data,out byte type){type=0;try{object[] a={data,type};bool ok=(bool)protocolPeek.Invoke(null,a);type=(byte)a[1];return ok;}catch{return false;}}
  static bool Read<T>(NativeArray<byte> data,out T value)where T:class{value=null;try{var m=protocolRead.MakeGenericMethod(typeof(T));object[] a={data,null};bool ok=(bool)m.Invoke(null,a);value=a[1] as T;return ok&&value!=null;}catch(Exception ex){Warn("Protocol read failed: "+Root(ex));return false;}}
- internal static bool OnHostMessage(EM.Network.PlayerID sender,NativeArray<byte> data){
-  if(data.Length>0&&data[0]==14)return HandleGuardedRandomLaunch(sender,data.Length);
-  if(PrivateContracts&&data.Length>0&&data[0]==4)return HandleNativeTypeChange(sender,data);
-  if(!SanctuaryProtocolRules.PacketWithinBounds(data.Length))return true;byte type;if(!Peek(data,out type)||type<RequestType||type>HelloType)return true;if(!IsHost||!PrivateContracts)return false;ulong sid=Id(sender);
+ // NetworkUtils.Pack compresses each field separately. The first wire
+ // byte is a Brotli header, not the message type. Use the native cursor
+ // to reject trailing fields without assuming any encoded byte count.
+ static bool ReadLobbyByte(NativeArray<byte> data,ref int offset,out byte value){
+  value=0;if(offset<0||offset>=data.Length)return false;
+  try{return NetworkUtils.DeserializeStruct<byte>(data,ref offset,out value);}
+  catch{return false;}
+ }
+ internal static bool OnHostMessage(EM.Network.PlayerID sender,NativeArray<byte> data,out bool ownsStart){
+  ownsStart=false;
+  int offset=0;byte type;
+  if(!ReadLobbyByte(data,ref offset,out type))return false;
+  if(type==14)return HandleGuardedRandomLaunch(sender,offset==data.Length,out ownsStart);
+  if(PrivateContracts&&type==4)return HandleNativeTypeChange(sender,data,offset);
+  if(!SanctuaryProtocolRules.PacketWithinBounds(data.Length)||type<RequestType||type>HelloType)return true;if(!IsHost||!PrivateContracts)return false;ulong sid=Id(sender);
   if(type==HelloType){
    OverhaulHello h;var p=PlayerById(sid);if(p==null)return false;bool readable=Read(data,out h)&&p!=null&&SanctuaryProtocolRules.WellFormedHello(h);
    OverhaulHello old;if(!readable||!hellos.TryGetValue(sid,out old)||!SanctuaryProtocolRules.SameHello(old,h))choiceAcknowledgements.Remove(sid);

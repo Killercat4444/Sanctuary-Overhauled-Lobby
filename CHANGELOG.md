@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.2.026 - 2026-12-25
+
+- Added a personality dropdown beside Fill AI. Pick any installed AI personality for newly filled slots or keep the game default.
+- Added Edit All AI Settings. Hosts can change any of 13 settings across existing AI players and keep individual values for the rest.
+- The lobby waits for each settings change to synchronize and stops the batch if a player joins or replaces an AI.
+
+## 1.2.025 - 2026-12-25
+
+- Fixed a loading hang when starting matches with Random factions or commanders, including AI added with Fill AI. The host now decodes Sanctuary's compressed Start message and prepares the full roster before loading.
+- Added a check for out-of-sync slots so the host can retry Start from the lobby. Player and observer changes now use the same native message decoder.
+
 ## 1.2.024 - 2026-12-25
 
 - Fixed spawn parsing on systems with a decimal comma. Valid maps now supply coordinates for the lobby's player-colour markers and Auto Teams.

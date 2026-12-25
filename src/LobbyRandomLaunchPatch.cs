@@ -8,74 +8,72 @@ using EM.Network;
 using EM.Network.Lobby;
 using HarmonyLib;
 
-// Resolve synchronized Random intent only while NetworkManager constructs the
-// launch payload.  The lobby's authoritative state remains visibly Random.
+// Replace only the roster enumerator, keeping native client assignment,
+// faction copy, serialization, status and transport code intact.
 [HarmonyPatch]
 static class LobbyRandomLaunchPatch {
  static MethodBase TargetMethod(){
-  var method=AccessTools.Method(typeof(EM.Network.NetworkManager),"HostStartGame",Type.EmptyTypes) as MethodInfo;
+  var method=AccessTools.Method(typeof(EM.Network.NetworkManager),"HostStartGame",Type.EmptyTypes);
   if(method==null||!method.IsStatic||method.ReturnType!=typeof(void))
-   throw new MissingMethodException("Unsupported launch contract: expected static void NetworkManager.HostStartGame().");
+   throw new MissingMethodException("Unsupported HostStartGame signature.");
   return method;
  }
 
- static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions){
-  if(instructions==null)throw new ArgumentNullException("instructions");
-  var code=instructions.ToList();
-  var source=AccessTools.Field(typeof(LobbyPlayer),"faction");
-  var destination=AccessTools.Field(typeof(EM.Engine.PlayerInformationManaged),"faction");
-  var resolver=AccessTools.Method(typeof(SanctuaryLobbyState),"LaunchFactionFor",new[]{typeof(LobbyPlayer)});
-  if(source==null||source.FieldType!=typeof(Faction))
-   throw new MissingFieldException("Unsupported launch contract: LobbyPlayer.faction is unavailable or has changed type.");
-  if(destination==null||destination.FieldType!=typeof(Faction))
-   throw new MissingFieldException("Unsupported launch contract: PlayerInformationManaged.faction is unavailable or has changed type.");
-  if(resolver==null||!resolver.IsStatic||resolver.ReturnType!=typeof(Faction))
-   throw new MissingMethodException("Unsupported launch contract: expected static Faction SanctuaryLobbyState.LaunchFactionFor(LobbyPlayer).");
-
-  var sourceLoads=new List<int>();
-  var exactCopies=new List<int>();
-  for(int i=0;i<code.Count;i++){
-   if(code[i].opcode!=OpCodes.Ldfld||!Equals(code[i].operand,source))continue;
-   sourceLoads.Add(i);
-   if(i>=2&&i+1<code.Count&&IsLoadLocalAddress(code[i-2].opcode)&&IsLoadLocal(code[i-1].opcode)&&
-      code[i+1].opcode==OpCodes.Stfld&&Equals(code[i+1].operand,destination))exactCopies.Add(i);
-  }
-  if(sourceLoads.Count!=1||exactCopies.Count!=1)
-   throw new InvalidOperationException("Unsupported launch contract: expected exactly one LobbyPlayer.faction copy into PlayerInformationManaged.faction; found "+sourceLoads.Count+" source load(s) and "+exactCopies.Count+" exact copy pattern(s).");
-
-  // Mutate the existing instruction so Harmony labels and exception blocks are
-  // retained. LobbyPlayer is already on the stack; the resolver returns the
-  // same Faction stack shape consumed by the following stfld.
-  int index=exactCopies[0];
-  code[index].opcode=OpCodes.Call;
-  code[index].operand=resolver;
-  return code;
+ internal static bool Installed(){
+  var info=Harmony.GetPatchInfo(TargetMethod());
+  return info!=null&&info.Transpilers.Any(p=>p.owner==SanctuaryOverhauledLobbyPlugin.PluginId&&
+   p.PatchMethod.DeclaringType==typeof(LobbyRandomLaunchPatch));
  }
 
- static bool IsLoadLocalAddress(OpCode opcode){return opcode==OpCodes.Ldloca||opcode==OpCodes.Ldloca_S;}
- static bool IsLoadLocal(OpCode opcode){
-  return opcode==OpCodes.Ldloc||opcode==OpCodes.Ldloc_S||opcode==OpCodes.Ldloc_0||opcode==OpCodes.Ldloc_1||opcode==OpCodes.Ldloc_2||opcode==OpCodes.Ldloc_3;
+ static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions){
+  var code=instructions.ToList();
+  var get=AccessTools.Method(typeof(LobbyState),"GetPlayers",new[]{typeof(bool),typeof(bool)});
+  var current=AccessTools.PropertyGetter(typeof(LobbyManager),"CurrentState");
+  var read=AccessTools.Method(typeof(SanctuaryLobbyState),"LaunchPlayers");
+  int i=code.FindIndex(c=>c.opcode==OpCodes.Callvirt&&Equals(c.operand,get));
+  if(i<3||code.Count(c=>Equals(c.operand,get))!=1||code[i-3].opcode!=OpCodes.Call||!Equals(code[i-3].operand,current)||
+     code[i-2].opcode!=OpCodes.Ldc_I4_1||code[i-1].opcode!=OpCodes.Ldc_I4_1||read==null||read.ReturnType!=get.ReturnType)
+   throw new InvalidOperationException("Expected one native CurrentState.GetPlayers(true,true) for launch.");
+  code[i].opcode=OpCodes.Call;
+  code[i].operand=read;
+  return code;
  }
 }
 
 public static partial class SanctuaryLobbyState {
  static readonly Guid RandomLaunchModApiMvid=new Guid(LobbyUnitRestrictions.ApiMvid);
+ [ThreadStatic] static LobbyPlayer[] launchRows;
+ [ThreadStatic] static bool startingHost;
 
- // Mod API has already accepted native message 14 and locked its selection by
- // the time the private HandleOnHost prefix reaches this boundary.  Unwind that
- // lock only for the current authoritative host/session; a forged sender must
- // never be able to invoke HostStartFailed.
- internal static bool HandleGuardedRandomLaunch(PlayerID sender,int length){
-  if(!IsHost)return false;
+ internal static IEnumerable<LobbyPlayer> LaunchPlayers(LobbyState state,bool observers,bool ais){
+  if(launchRows!=null)return launchRows;
+  return state.GetPlayers(observers,ais);
+ }
+
+ // Only the Start handler which owns this scope may clear it. Status
+ // broadcasts and nested non-Start packets must leave the launch copy alone.
+ internal static bool HandleGuardedRandomLaunch(PlayerID sender,bool complete,out bool ownsStart){
+  ownsStart=false;
   var roster=AuthoritativeState;
-  if(roster==null||LobbyManager.currentSessionID==PlayerID.None||sender!=roster.hostID)return false;
-  EndPreparedRandomLaunch();
-  Exception failure=null;
-  try{if(length==1&&PrepareRandomLaunch(sender))return true;}catch(Exception ex){failure=ex;}
-  launchKey=null;
+  if(startingHost||!IsHost||roster==null||LobbyManager.currentSessionID==PlayerID.None||sender!=roster.hostID||LobbyManager.isLocked)return false;
+  startingHost=true;
+  try{
+   LobbyPlayer[] rows;
+   if(!complete){CancelStart("Invalid Start message.");return false;}
+   if(!PrepareRandomLaunch(sender,out rows)){CancelStart(null);return false;}
+   if(rows!=null&&!LobbyRandomLaunchPatch.Installed()){
+    CancelStart("Random launch support is unavailable. Choose explicit factions and commanders.");return false;
+   }
+   launchRows=rows;ownsStart=true;return true;
+  }catch(Exception ex){CancelStart("Launch preparation failed: "+Root(ex));return false;}
+  finally{if(!ownsStart)EndPreparedRandomLaunch();}
+ }
+
+ internal static void EndPreparedRandomLaunch(){launchRows=null;startingHost=false;}
+
+ static void CancelStart(string reason){
   try{ReleaseFailedRandomStart();}catch(Exception cleanup){Warn("Random start recovery is unavailable: "+Root(cleanup));}
-  if(failure!=null)Chat("Random launch preparation failed safely: "+Root(failure));
-  return false;
+  if(reason!=null)Chat(reason);
  }
 
  static void ReleaseFailedRandomStart(){

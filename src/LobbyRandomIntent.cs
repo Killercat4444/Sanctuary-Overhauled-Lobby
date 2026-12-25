@@ -79,8 +79,6 @@ public static partial class SanctuaryLobbyState {
  static readonly Dictionary<object,string> randomAiKeys=new Dictionary<object,string>(ReferenceComparer.Instance);
  static readonly Dictionary<ulong,int> choiceAcknowledgements=new Dictionary<ulong,int>();
  static readonly RandomLaunchCache randomLaunch=new RandomLaunchCache();
- static Dictionary<string,int> preparedLaunch;
- internal static void EndPreparedRandomLaunch(){preparedLaunch=null;launchKey=null;}
  internal static string LaunchPlayerKey(LobbyPlayer p){
   if(p.type==EM.Core.PlayerType.AI)return "A-slot:"+p.armyID.ToString(CultureInfo.InvariantCulture);
   if(p.type==EM.Core.PlayerType.Player)return HumanChoiceKey(Id(p));
@@ -88,7 +86,7 @@ public static partial class SanctuaryLobbyState {
  }
  static long nextRandomAi;internal static int ChoiceRevision;
  static OverhaulChoice pendingChoice;static bool choiceHostConfirmed;static PlayerID choiceSession,choiceHost;
- static DateTime nextChoiceSend,pendingChoiceDeadline;static string launchKey;
+ static DateTime nextChoiceSend,pendingChoiceDeadline;
  static string connectionNonce=Guid.NewGuid().ToString("N"),remoteHostNonce,snapshotBlockReason;
  internal static string PresentationKey {get{return ChoiceRevision+"/"+(pendingChoice==null?"":pendingChoice.faction+"/"+pendingChoice.commander);}}
  static string HumanChoiceKey(ulong id){return "H:"+id.ToString(CultureInfo.InvariantCulture);}
@@ -112,7 +110,7 @@ public static partial class SanctuaryLobbyState {
   foreach(var key in lobbyChoices.Keys.Where(k=>!live.Contains(k)).ToArray()){lobbyChoices.Remove(key);changed=true;}
   foreach(var p in randomAiKeys.Keys.Where(p=>!objects.Contains(p)).ToArray())randomAiKeys.Remove(p);
   foreach(var id in choiceAcknowledgements.Keys.Where(id=>!live.Contains(HumanChoiceKey(id))).ToArray())choiceAcknowledgements.Remove(id);
-  if(changed){ChoiceRevision++;launchKey=null;}
+  if(changed){ChoiceRevision++;}
  }
  static OverhaulChoice StoredChoice(LobbyPlayer p){
   if(p==null)return null;var values=lobbyChoices.Values;
@@ -149,7 +147,7 @@ public static partial class SanctuaryLobbyState {
   lobbyChoices[key]=choice;player.faction=(Faction)placeholder;
   foreach(var p in AuthoritativeState.GetPlayers(true,true))p.isReady=false;
   OverhaulEntry color;if(entries.TryGetValue(Id(player),out color)&&player.type==EM.Core.PlayerType.Player)color.commander=Choices().First(c=>c.Value==placeholder).Identity;
-  ChoiceRevision++;Revision++;launchKey=null;BroadcastSnapshot();BroadcastState();return true;
+  ChoiceRevision++;Revision++;BroadcastSnapshot();BroadcastState();return true;
  }
  internal static bool SetAddedAiRandom(int army,object actor){
   var p=actor as LobbyPlayer;var state=AuthoritativeState;if(!IsHost||!PrivateContracts||!CanEdit||LobbyManager.isLocked||state==null||p==null||p.type!=EM.Core.PlayerType.AI||!ReferenceEquals(state.GetPlayerAtSlot(army),p))return false;
@@ -202,7 +200,7 @@ public static partial class SanctuaryLobbyState {
   if(pendingChoice!=null&&DateTime.UtcNow>=pendingChoiceDeadline){pendingChoice=null;Chat("The host did not accept that faction/commander choice. The host's current choice is shown; choose again after synchronization.");SendLobby("SendSetReady",false);}
   SendChoiceRequest();
  }
- static void ClearRandomChoices(){ResetPeerClientModReportingConsent();lobbyChoices.Clear();randomAiKeys.Clear();choiceAcknowledgements.Clear();randomLaunch.Clear();nextRandomAi=0;ChoiceRevision=0;pendingChoice=null;choiceHostConfirmed=false;choiceSession=choiceHost=default(PlayerID);launchKey=null;nextChoiceSend=pendingChoiceDeadline=DateTime.MinValue;remoteHostNonce=null;snapshotBlockReason=null;}
+ static void ClearRandomChoices(){ResetPeerClientModReportingConsent();lobbyChoices.Clear();randomAiKeys.Clear();choiceAcknowledgements.Clear();randomLaunch.Clear();nextRandomAi=0;ChoiceRevision=0;pendingChoice=null;choiceHostConfirmed=false;choiceSession=choiceHost=default(PlayerID);nextChoiceSend=pendingChoiceDeadline=DateTime.MinValue;remoteHostNonce=null;snapshotBlockReason=null;}
  static void PrepareSnapshotContext(string hostNonce){
   var roster=AuthoritativeState;if(roster==null)return;
   if(choiceHostConfirmed&&(choiceHost!=roster.hostID||choiceSession!=LobbyManager.currentSessionID||remoteHostNonce!=hostNonce)){
@@ -227,11 +225,12 @@ public static partial class SanctuaryLobbyState {
   if(count<1)throw new ArgumentOutOfRangeException("count");uint maximum=uint.MaxValue-(uint.MaxValue%(uint)count);var bytes=new byte[4];
   using(var rng=RandomNumberGenerator.Create()){uint sample;do{rng.GetBytes(bytes);sample=BitConverter.ToUInt32(bytes,0);}while(sample>=maximum);return (int)(sample%(uint)count);}
  }
- internal static bool PrepareRandomLaunch(PlayerID sender){
+ internal static bool PrepareRandomLaunch(PlayerID sender,out LobbyPlayer[] rows){
+  rows=null;
   if(!IsHost)return false;
   if(!PrivateContracts){if(lobbyChoices.Values.Any(RandomChoiceRules.IsRandom)){Chat("Random launch guard is unavailable; choose explicit selections.");return false;}return true;}var roster=AuthoritativeState;
   if(roster==null||sender!=roster.hostID||LobbyManager.currentSessionID==PlayerID.None){Chat("Launch refused: host/session authority is unavailable.");return false;}
-  RefreshLobbyChoices();if(!lobbyChoices.Values.Any(RandomChoiceRules.IsRandom)){launchKey=null;return true;}
+  RefreshLobbyChoices();if(!lobbyChoices.Values.Any(RandomChoiceRules.IsRandom)){return true;}
   string error=StartBlockReason();if(error!=null){Chat(error);return false;}
   if((int)LobbyManager.lobbyGameStatus!=0||!CanEdit||LobbyManager.isLocked){Chat("Random launch refused because the lobby is not editable.");return false;}
   var catalog=Choices();var intents=ChoiceSnapshot().Where(c=>c.army>0).ToArray();
@@ -252,20 +251,23 @@ public static partial class SanctuaryLobbyState {
   }
   var native=LobbyManager.CurrentState;
   if(native==null){Chat("Random launch refused: native roster unavailable.");return false;}
-  var nativePlayers=native.GetPlayers(true,true).Where(p=>p.type==EM.Core.PlayerType.Player||p.type==EM.Core.PlayerType.AI).ToArray();
-  if(nativePlayers.Length!=rosterPlayers.Length||nativePlayers.Any(p=>!rosterPlayers.Any(a=>LaunchPlayerKey(a)==LaunchPlayerKey(p)&&a.armyID==p.armyID&&a.faction.Equals(p.faction)))){
-   Chat("Random launch refused: native roster is not synchronized. Try Start again.");return false;
+  var source=native.GetPlayers(true,true).ToArray();
+  var copy=new LobbyPlayer[source.Length];
+  for(int i=0;i<source.Length;i++){
+   var p=source[i];string stable=LaunchPlayerKey(p);
+   var faction=p.faction;
+   if(stable!=null){
+    int resolved;
+    if(!frozen.TryGetValue(stable,out resolved)||!rosterPlayers.Any(a=>LaunchPlayerKey(a)==stable&&a.armyID==p.armyID&&a.faction.Equals(p.faction)&&a.team==p.team)){
+     Chat("Random launch refused: native roster is not synchronized. Try Start again.");return false;
+    }
+    frozen.Remove(stable); // one-to-one, including duplicate AI slot detection
+    faction=(Faction)resolved;
+   }
+   copy[i]=new LobbyPlayer {type=p.type,id=p.id,name=p.name,faction=faction,team=p.team,
+    armyID=p.armyID,isReady=p.isReady,aiSettings=p.aiSettings};
   }
-  preparedLaunch=frozen;launchKey=key;return true;
- }
- internal static Faction LaunchFactionFor(LobbyPlayer player){
-  if(player==null)throw new InvalidOperationException("Launch player is unavailable.");
-  string stable=LaunchPlayerKey(player);if(stable==null)return player.faction;
-  int value;
-  // No dynamic lobby/compatibility checks after native launch changes state.
-  // Only the authenticated preflight may publish a frozen payload.
-  if(preparedLaunch!=null&&preparedLaunch.TryGetValue(stable,out value))return (Faction)value;
-  var intent=StoredChoice(player);if(!RandomChoiceRules.IsRandom(intent))return player.faction;
-  throw new InvalidOperationException("Random launch was not prepared; refusing an unverified faction.");
+  if(frozen.Count!=0){Chat("Random launch refused: native roster incomplete. Try Start again.");return false;}
+  rows=copy;return true;
  }
 }

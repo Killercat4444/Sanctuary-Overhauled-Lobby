@@ -176,7 +176,7 @@ public static partial class SanctuaryLobbyUi {
   Header(roster,"SLOT",13,50);Header(roster,"PLAYER",78,221);Header(roster,"FACTION",323,161);Header(roster,"COMMANDER",503,221);Header(roster,"TEAM",751,84);Label(roster,"READY",new Rect(RosterLeftInset+ReadyColumnCenter-ReadyColumnWidth/2,1,ReadyColumnWidth,25),13,Accent,TextAlignmentOptions.Center);
   rowContent=Scroll(roster,new Rect(RosterLeftInset,29,left-16,363),out rosterViewport);
   rosterViewport.parent.GetComponent<ScrollRect>().onValueChanged.AddListener(v=>{scrollPosition=v.y;ClosePopup();});
-  fillAi=Button(roster,"FILL AI",new Rect(12,402,142,30),()=>{LobbyBulkAi.StartFill();Invalidate();});removeAi=Button(roster,"REMOVE AI",new Rect(164,402,142,30),()=>{LobbyBulkAi.StartRemove();Invalidate();});bulkStatus=Label(roster,"",new Rect(322,402,left-334,30),12,Muted);
+  BuildAiToolbar(roster,left);
   var info=Panel(rootRect,"Map",LayoutRect(layout[2]),Ink);
   mapRect=Panel(info,"Native map preview",new Rect(14,39,470,396),new Color(.05f,.09f,.13f,1));mapContent=Panel(mapRect,"Fitted map image",new Rect(0,0,470,396),Color.white);mapContent.gameObject.AddComponent<RectMask2D>();mapImage=mapContent.GetComponent<Image>();mapImage.preserveAspect=false;mapImage.raycastTarget=false;
   mapImage.color=Color.clear;mapPending=Label(mapRect,"Map preview loading...",new Rect(12,150,right-51,48),16,Muted,TextAlignmentOptions.Center);
@@ -292,7 +292,7 @@ public static partial class SanctuaryLobbyUi {
   bool changed=key!=rosterKey||actorsChanged;if(changed){rosterKey=key;shownAiActors=currentAiActors;ClosePopup();RebuildRoster(state);}
   string mk=state.mapPath+"|"+SanctuaryLobbyState.Mode+"|"+string.Join(";",state.GetPlayers(true,true).Select(p=>p.type+":"+p.id+":"+p.armyID+":"+p.faction+":"+SanctuaryLobbyState.ColorIndex(SanctuaryLobbyState.Id(p),p.armyID)).ToArray());
   mk+="|choice:"+SanctuaryLobbyState.ChoiceRevision+"|"+SanctuaryLobbyState.PresentationKey;
-  if(mk!=markerKey){markerKey=mk;RebuildMarkers(state);changed=true;}shownChoicePresentation=ChoicePresentationKey();RefreshAvatars();RefreshPortraits();RefreshRules(state);fillAi.interactable=LobbyBulkAi.CanFill;removeAi.interactable=LobbyBulkAi.CanRemove;fillAi.gameObject.SetActive(host);removeAi.gameObject.SetActive(host);bulkStatus.text=LobbyBulkAi.Status??"";return changed;
+  if(mk!=markerKey){markerKey=mk;RebuildMarkers(state);changed=true;}shownChoicePresentation=ChoicePresentationKey();RefreshAvatars();RefreshPortraits();RefreshRules(state);RefreshAiToolbar(host);return changed;
  }
  static string ChoicePresentationKey(){return SanctuaryLobbyState.ChoiceRevision+"|"+SanctuaryLobbyState.PresentationKey;}
  static void RefreshChoicePresentation(){var state=LobbyManager.CurrentState;string key=ChoicePresentationKey();if(state==null||key==shownChoicePresentation)return;RebuildRoster(state);RebuildMarkers(state);RefreshAvatars();shownChoicePresentation=key;Canvas.ForceUpdateCanvases();}
